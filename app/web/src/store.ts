@@ -49,10 +49,12 @@ export interface Score {
   /** [talk, sentence] when the score was opened from a sentence (its edits go back to it) */
   link: [string, string] | null;
 }
-export interface TalkSettings {
+export interface TalkSettings extends GlottisSettings {
   rules: string; f0: "learned" | "rule"; rate: number; mean: number | null; range: number;
   devoice: "keep" | "drop"; palatal_i: boolean;
 }
+/** The glottis control of a sentence's generation (app_core/glottis_control.py). */
+export interface GlottisSettings { pressure: "off" | "f0" | "f0sq"; pressure_ref: number; glottis: string }
 /** An articulation edit kept with a sentence, anchored to segments: [index, name, fraction]. */
 export interface Override { seq: string; segs: string[]; start: [number, string, number]; gestures: unknown[][] }
 /** A sentence's input: the text and the edits (differences from what is generated). */
@@ -66,7 +68,7 @@ export interface Talk { path: string | null; order: string[]; sentences: Record<
 /** A condition of a compare: a speaker file and generation settings. */
 export interface Condition {
   id: string; speaker: string;
-  settings: { f0: "learned" | "rule"; rate: number; mean: number | null; range: number };
+  settings: { f0: "learned" | "rule"; rate: number; mean: number | null; range: number } & GlottisSettings;
 }
 export interface RefSentence { id: string; group: "read" | "talk"; text: string }
 /** A blind round: the conditions of one sentence in a shuffled order, scored 1–5. */
@@ -81,6 +83,8 @@ export interface Compare {
 export interface Project {
   speakers: Record<string, Speaker>; scores: Record<string, Score>; talks: Record<string, Talk>;
   compares: Record<string, Compare>; history: HistoryState;
+  /** The glottis controls the server has (the `glottis` setting), "none" first. */
+  glottis_controls: string[];
 }
 
 export type SaveResult = { ok: true; path: string } | { ok: false; reason: "protected" | "versioned" | "exists"; path: string };
