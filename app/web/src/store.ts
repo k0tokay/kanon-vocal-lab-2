@@ -63,8 +63,24 @@ export interface Sentence {
 }
 /** Sentences to speak (`.talk.json`). */
 export interface Talk { path: string | null; order: string[]; sentences: Record<string, Sentence>; modified: boolean }
+/** A condition of a compare: a speaker file and generation settings. */
+export interface Condition {
+  id: string; speaker: string;
+  settings: { f0: "learned" | "rule"; rate: number; mean: number | null; range: number };
+}
+export interface RefSentence { id: string; group: "read" | "talk"; text: string }
+/** A blind round: the conditions of one sentence in a shuffled order, scored 1–5. */
+export interface Round {
+  id: string; sentence: string; order: string[]; scores: Record<string, number>;
+  comments: Record<string, string>; revealed: boolean; time: string;
+}
+/** Conditions heard side by side on a reference set (`.compare.json`). */
+export interface Compare {
+  path: string | null; sentences: RefSentence[]; conditions: Condition[]; rounds: Round[]; modified: boolean;
+}
 export interface Project {
-  speakers: Record<string, Speaker>; scores: Record<string, Score>; talks: Record<string, Talk>; history: HistoryState;
+  speakers: Record<string, Speaker>; scores: Record<string, Score>; talks: Record<string, Talk>;
+  compares: Record<string, Compare>; history: HistoryState;
 }
 
 export type SaveResult = { ok: true; path: string } | { ok: false; reason: "protected" | "versioned" | "exists"; path: string };
@@ -130,7 +146,8 @@ class Client {
       let needFull = false;
       for (const c of msg.changes as Change[]) needFull = !this.apply(c) || needFull;
       if (needFull) { void this.refresh(); return; }
-    } else if (["speaker_saved", "speaker_opened", "score_saved", "score_opened", "talk_saved", "talk_opened"].includes(msg.type)) {
+    } else if (["speaker_saved", "speaker_opened", "score_saved", "score_opened", "talk_saved", "talk_opened",
+      "compare_saved", "compare_opened"].includes(msg.type)) {
       void this.refresh();
       return;
     }
@@ -141,6 +158,8 @@ class Client {
     this.project = p;
     p.scores ??= {};
     p.talks ??= {};
+    p.compares ??= {};
+    for (const id of Object.keys(p.speakers)) this.speakerRev.set(id, (this.speakerRev.get(id) ?? 0) + 1);
     for (const id of Object.keys(p.talks)) this.talkRev.set(id, (this.talkRev.get(id) ?? 0) + 1);
     this.edited.clear();
     for (const [sid, d] of [...Object.entries(p.speakers), ...Object.entries(p.scores)])
@@ -154,11 +173,21 @@ class Client {
   /** The same for talks; and for each sentence ("talk\0sentence"). */
   talkRev = new Map<string, number>();
   sentenceRev = new Map<string, number>();
+  /** The same for speakers (an edit changes how a compare's condition sounds). */
+  speakerRev = new Map<string, number>();
 
   async refresh() { this.setProject(await this.request("project")); }
 
   /** Apply one change in place. False if this kind of address needs a full reload. */
   private apply(c: Change): boolean {
+    const cmp = this.project?.compares[c.speaker];
+    if (cmp) {
+      const k = c.address[0];
+      if (k !== "sentences" && k !== "conditions" && k !== "rounds") return false;
+      (cmp as unknown as Record<string, unknown>)[k] = c.value;
+      cmp.modified = true;
+      return true;
+    }
     const tk = this.project?.talks[c.speaker];
     if (tk) {
       const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
@@ -186,6 +215,7 @@ class Client {
     }
     const sp = this.project?.speakers[c.speaker];
     if (!sp) return false;
+    this.speakerRev.set(c.speaker, (this.speakerRev.get(c.speaker) ?? 0) + 1);
     const k = key(c.speaker, c.address);
     if (c.edited) this.edited.set(k, c.saved); else this.edited.delete(k);
     const [kind] = c.address;

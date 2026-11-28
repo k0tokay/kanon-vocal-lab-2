@@ -11,9 +11,10 @@ import { SaveDialog, refusalNote, suggestName } from "./components/SaveDialog";
 import { OpenScoreDialog, useScore } from "./components/Score";
 import { playSentence, useTalk } from "./components/Speak";
 import { speakView } from "./speak";
+import { cmpPlayer, compareView, switchTo, togglePlay, useCompare } from "./compare";
 
 const WORKSPACES = ["tract", "glottis", "articulation", "speak", "sing", "compare"];
-const READY = new Set(["tract", "glottis", "articulation", "speak"]); // workspaces with editors so far
+const READY = new Set(["tract", "glottis", "articulation", "speak", "compare"]); // workspaces with editors so far
 
 // A detached area is this page with ?editor=<kind> (and the workspace).
 const query = new URLSearchParams(location.search);
@@ -196,8 +197,11 @@ function Commands({ t, onNote, workspace, bar = true }: {
   // in the speak workspace it is the talk, and ▶ plays the chosen sentence
   const talk = useTalk();
   const spk = workspace === "speak";
-  const doc = art ? score?.id ?? null : spk ? talk.tid : w.speaker;
-  const docPath = art ? score?.score.path ?? null : spk ? talk.talk?.path ?? null : sp?.path ?? null;
+  // in the compare workspace it is the compare, and ▶ plays the chosen condition
+  const cs = useCompare();
+  const cmp = workspace === "compare";
+  const doc = art ? score?.id ?? null : spk ? talk.tid : cmp ? cs.cid : w.speaker;
+  const docPath = art ? score?.score.path ?? null : spk ? talk.talk?.path ?? null : cmp ? cs.cmp?.path ?? null : sp?.path ?? null;
 
   const playScore = async () => {
     if (!score || !w.speaker) return;
@@ -206,6 +210,12 @@ function Commands({ t, onNote, workspace, bar = true }: {
     await player.playUrl(`/api/score_wav?key=${v.key}`, r ? r[0] : 0, r ? r[1] : undefined);
   };
   const play = () => {
+    if (cmp) {
+      player.stop();
+      const r = togglePlay();
+      if (r) void r.then((ok) => { if (!ok) onNote(t("cmp.not_made"), true); });
+      return;
+    }
     if (p.status !== "idle") { player.stop(); return; }
     if (art) {
       playScore().catch((e: Error) => onNote(t("note.play_failed", { message: e.message }), true));
@@ -224,7 +234,9 @@ function Commands({ t, onNote, workspace, bar = true }: {
     player.play(w.speaker, [...sp.tract.shapes[w.shape]], 1.0, g)
       .catch((e: Error) => onNote(t("note.play_failed", { message: e.message }), true));
   };
-  const saveAs = () => { if (doc) setDialog(suggestName(docPath, doc, art ? ".ges" : spk ? ".talk.json" : ".speaker")); };
+  const saveAs = () => {
+    if (doc) setDialog(suggestName(docPath, doc, art ? ".ges" : spk ? ".talk.json" : cmp ? ".compare.json" : ".speaker"));
+  };
   const save = async () => {
     if (!doc) return;
     try {
@@ -236,8 +248,8 @@ function Commands({ t, onNote, workspace, bar = true }: {
   };
 
   // keys: Space plays / stops, Cmd/Ctrl+S saves, +Shift saves as, Cmd/Ctrl+Z undoes
-  const latest = useRef({ play, save, saveAs });  // the handlers of this render
-  latest.current = { play, save, saveAs };
+  const latest = useRef({ play, save, saveAs, cmp });  // the handlers of this render
+  latest.current = { play, save, saveAs, cmp };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target instanceof Element ? e.target : document.body;
@@ -254,6 +266,9 @@ function Commands({ t, onNote, workspace, bar = true }: {
       } else if (e.key === " " && !mod && !typing && !e.repeat) {
         e.preventDefault(); // also keeps a focused button from being clicked
         latest.current.play();
+      } else if (latest.current.cmp && !mod && !typing && /^[1-9]$/.test(e.key)) {
+        e.preventDefault(); // the n-th condition shown (a blind round: X1, X2, ...)
+        switchTo(Number(e.key) - 1);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -276,7 +291,8 @@ function Commands({ t, onNote, workspace, bar = true }: {
   useEffect(() => {
     if (!bar) return;
     const f = (e: BeforeUnloadEvent) => {
-      if (client.editedCount() > 0 || Object.values(client.project?.talks ?? {}).some((x) => x.modified)) e.preventDefault();
+      if (client.editedCount() > 0 || Object.values(client.project?.talks ?? {}).some((x) => x.modified)
+        || Object.values(client.project?.compares ?? {}).some((x) => x.modified)) e.preventDefault();
     };
     window.addEventListener("beforeunload", f);
     return () => window.removeEventListener("beforeunload", f);
@@ -297,14 +313,17 @@ function Commands({ t, onNote, workspace, bar = true }: {
   const status = (n ? t("status.unsaved", { n }) : t("status.saved"))
     + (w.speaker ? " · " + t("status.speaker", { name: w.speaker }) : "")
     + (art && score ? " · " + t("status.score", { name: score.score.path?.split(/[\\/]/).pop() ?? score.id }) : "")
-    + (spk && talk.tid ? " · " + t("status.talk", { name: (talk.talk?.path?.split(/[\\/]/).pop() ?? talk.tid) + (talk.talk?.modified ? " *" : "") }) : "");
-  const range = art ? articulation.shared.range : spk ? speakView.shared.range : null;
-  const playing = p.status !== "idle";
+    + (spk && talk.tid ? " · " + t("status.talk", { name: (talk.talk?.path?.split(/[\\/]/).pop() ?? talk.tid) + (talk.talk?.modified ? " *" : "") }) : "")
+    + (cmp && cs.cid ? " · " + t("status.compare", { name: (cs.cmp?.path?.split(/[\\/]/).pop() ?? cs.cid) + (cs.cmp?.modified ? " *" : "") }) : "");
+  const range = art ? articulation.shared.range : spk ? speakView.shared.range : cmp ? compareView.shared.range : null;
+  const playing = cmp ? cmpPlayer.playing !== null : p.status !== "idle";
+  const position = cmp ? (cmpPlayer.playing ? cmpPlayer.position : compareView.shared.time) : p.position;
   return (
     <footer className="status">
-      <button className="tbtn icon" onClick={play} disabled={art ? !score || !w.speaker : spk ? !talk.sid : !w.shape} aria-pressed={playing}
+      <button className="tbtn icon" onClick={play} disabled={art ? !score || !w.speaker : spk ? !talk.sid : cmp ? !cs.cond : !w.shape} aria-pressed={playing}
         title={playing ? t("stop") : t(range ? "play_range" : "play")} aria-label={playing ? t("stop") : t("play")}>{playing ? "■" : "▶"}</button>
-      <span className="mono">{p.position.toFixed(3)} s</span>
+      <span className="mono">{position.toFixed(3)} s</span>
+      {cmp && cs.cond && <span className="mono clip">{cs.blind ? `X${cs.blind.order.indexOf(cs.cond.id) + 1}` : cs.cond.id}</span>}
       {range && <span className="mono clip st-range">{t("status.range", { a: range[0].toFixed(3), b: range[1].toFixed(3) })}</span>}
       <button className="tbtn" disabled={!h?.can_undo} onClick={() => void c.undo()}
         title={h?.undo_label ? t("undo.what", { label: h.undo_label }) : undefined}>{t("undo")}</button>

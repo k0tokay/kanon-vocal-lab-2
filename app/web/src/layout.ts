@@ -36,6 +36,12 @@ export function defaultLayout(workspace: string): Node {
       return split("row", [0.21, 0.57, 0.22], [
         leaf("talklist"), leaf("sentence"), split("column", [0.45, 0.55], [leaf("gensettings"), leaf("layers")]),
       ]);
+    case "compare":
+      return split("row", [0.2, 0.55, 0.25], [
+        split("column", [0.45, 0.55], [leaf("cmpconds"), leaf("cmpsents")]),
+        split("column", [0.62, 0.38], [leaf("cmptime"), leaf("cmpblind")]),
+        split("column", [0.45, 0.55], [leaf("cmpmeasure"), leaf("cmpsettings")]),
+      ]);
     case "tract":
     default:
       return split("row", [0.72, 0.28], [

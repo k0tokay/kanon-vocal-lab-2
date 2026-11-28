@@ -11,12 +11,16 @@ import { AreaPlot, SpectrumPlot, TractView } from "./components/plots";
 import { ShapeList } from "./components/Shapes";
 import { AreaAtPlayhead, GestureEditor, GestureInfo, PlayheadInfo, ScoreInfo, ScoreView, TractAtPlayhead } from "./components/Score";
 import { GenSettings, GenSettingsInfo, Layers, SentenceEditor, SentenceInfo, TalkList, TalkListInfo } from "./components/Speak";
+import {
+  Blind, BlindInfo, CondList, CondListInfo, CondSettings, CondSettingsInfo, Measure, MeasureInfo, SentList, SentListInfo,
+  TimeLine, TimeLineInfo,
+} from "./components/Compare";
 import { GShapeList, GShapeParams, ModelList, StaticParams, WaveView, useGlottisWave } from "./components/Glottis";
 
 export interface EditorKind {
   id: string;
   /** The standard workspace it belongs to ("ws.<group>" names it in the editor menu). */
-  group: "tract" | "glottis" | "articulation" | "speak";
+  group: "tract" | "glottis" | "articulation" | "speak" | "compare";
   /** Smallest body size in px (the 32 px header comes on top). */
   min: { w: number; h: number };
   /** Text right of the editor name in the header (cut with … when narrow). */
@@ -233,6 +237,13 @@ export const EDITORS: EditorKind[] = [
     min: { w: 200, h: 96 },
     Body: Layers,
   },
+  // -- the compare workspace ---------------------------------------------------
+  { id: "cmpconds", group: "compare", min: { w: 200, h: 96 }, Info: CondListInfo, Body: CondList },
+  { id: "cmpsents", group: "compare", min: { w: 200, h: 96 }, Info: SentListInfo, Body: SentList },
+  { id: "cmptime", group: "compare", min: { w: 320, h: 160 }, Info: TimeLineInfo, Body: TimeLine },
+  { id: "cmpblind", group: "compare", min: { w: 280, h: 120 }, Info: BlindInfo, Body: Blind },
+  { id: "cmpmeasure", group: "compare", min: { w: 240, h: 96 }, Info: MeasureInfo, Body: Measure },
+  { id: "cmpsettings", group: "compare", min: { w: 240, h: 96 }, Info: CondSettingsInfo, Body: CondSettings },
 ];
 
 function GlottisWaveBody({ t }: { t: T }) {
