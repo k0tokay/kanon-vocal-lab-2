@@ -32,7 +32,7 @@ def make_register_speaker(src, dst):
     return Path(dst)
 
 
-def render(text, stem, speaker=accent.SPEAKER, pressure_k=1.0, ref_hz=220.0, close_tau=.006, close_delay=.015, **kw):
+def render(text, stem, speaker=HERE.parents[1] / "speakers/fulkhisa-kanon/fulkhisa-kanon-v1-4-1-register.speaker", pressure_k=1.0, ref_hz=220.0, close_tau=.006, close_delay=.015, **kw):
     """accent.render, then edits of the score, which is synthesized again into stem.wav:
     the lung pressure follows the F0 (pressure_k, 0 = off) and the glottal gesture after a
     voiceless one begins close_delay later and is approached with the time constant close_tau
