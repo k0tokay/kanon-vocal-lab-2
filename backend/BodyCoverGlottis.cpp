@@ -75,7 +75,10 @@ BodyCoverGlottis::BodyCoverGlottis()
     { "Aspiration cutoff", "aspiration_cutoff", "Hz", 1, "Hz", 300.0, 8000.0, 1000.0, 0.0 },
     // Stationary noise added to the radiated sound (Synthesizer), not to the flow.
     { "Background noise level", "background_noise_level", "dB", 1, "dB", -120.0, 0.0, -120.0, 0.0 },
-    { "Background noise cutoff", "background_noise_cutoff", "Hz", 1, "Hz", 20.0, 20000.0, 300.0, 0.0 }
+    { "Background noise cutoff", "background_noise_cutoff", "Hz", 1, "Hz", 20.0, 20000.0, 300.0, 0.0 },
+    // Gain of the slow feedback correction of the F0 control (per measured period).
+    // 0.3 is the behaviour before this parameter; 0 leaves the F0 control open loop.
+    { "F0 correction gain", "f0_correction", "", 1, "", 0.0, 1.0, 0.3, 0.0 }
   };
 
   Parameter dp[NUM_DERIVED_PARAMS] =
@@ -438,7 +441,7 @@ void BodyCoverGlottis::measureF0(double dt)
         double error = log(controlParams[FREQUENCY].x / f);
         if ((fabs(error) < 0.45) && (meanAbs > MIN_AMPLITUDE))
         {
-          f0Correction += 0.3*error;
+          f0Correction += staticParams[F0_CORRECTION].x*error;
           f0Correction = std::min(0.5, std::max(-0.5, f0Correction));
         }
       }
