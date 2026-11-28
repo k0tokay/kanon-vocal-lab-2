@@ -105,7 +105,10 @@ def handle(project: Project, msg: dict):
     if kind == "open_talk_score":
         return project.open_talk_score(msg["talk"], msg["sentence"], discard=bool(msg.get("discard")))
     if kind == "talk_view":
-        return talk_view(project, msg)
+        try:
+            return talk_view(project, msg)
+        except ValueError as e:  # a text with nothing to speak
+            return {"error": str(e)}
     if kind == "save":
         try:
             doc = msg.get("talk") or msg.get("score") or msg["speaker"]
@@ -133,8 +136,11 @@ def talk_view(project: Project, req: dict) -> dict:
     segments, the F0 (as made, before the pitch edits, and by the rules) with its points,
     and the overrides that apply and those that are detached."""
     from . import speak
-    text, g, applied, detached = project.talk_score(req["talk"], req["sentence"])
-    i = g.inter
+    s_in = project.sentence(req["talk"], req["sentence"])
+    i = speak.intermediate_cached(s_in)  # no VTL here: the view does not wait for a synthesis
+    ovs = s_in.get("overrides") or []
+    applied = [k for k, o in enumerate(ovs) if speak.mappable(o, i.segments)]
+    detached = [k for k in range(len(ovs)) if k not in applied]
     moras, k = [], -1
     spans = [sp for u, sp in zip(i.units, i.spans) if isinstance(u, speak.Mora)]
     for u in i.units:
@@ -155,7 +161,6 @@ def talk_view(project: Project, req: dict) -> dict:
         if s.tag == "devoiced" or s.tag == "devoiced-onset":
             voiced &= ~((t >= s.t0) & (t < s.t0 + s.duration))
     r = lambda a: np.round(np.asarray(a, float), 2).tolist()  # noqa: E731
-    s_in = project.sentence(req["talk"], req["sentence"])
     return {
         "duration": dur,
         "moras": moras,
@@ -174,7 +179,6 @@ def talk_view(project: Project, req: dict) -> dict:
                                  "values": [x[0] for x in o["gestures"]]}
                                 for o in s_in.get("overrides") or []]},
         "model": str(speak.model_path()),
-        "score_length": len(text),
     }
 
 

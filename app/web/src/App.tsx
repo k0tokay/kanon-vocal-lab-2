@@ -9,9 +9,11 @@ import { WorkspaceProvider, useWorkspace } from "./workspace";
 import { AreaView, LayoutProvider, NodeView } from "./components/Areas";
 import { SaveDialog, refusalNote, suggestName } from "./components/SaveDialog";
 import { OpenScoreDialog, useScore } from "./components/Score";
+import { playSentence, useTalk } from "./components/Speak";
+import { speakView } from "./speak";
 
 const WORKSPACES = ["tract", "glottis", "articulation", "speak", "sing", "compare"];
-const READY = new Set(["tract", "glottis", "articulation"]); // workspaces with editors so far
+const READY = new Set(["tract", "glottis", "articulation", "speak"]); // workspaces with editors so far
 
 // A detached area is this page with ?editor=<kind> (and the workspace).
 const query = new URLSearchParams(location.search);
@@ -76,6 +78,10 @@ export function App() {
     history.replaceState(null, "", w === "tract" ? location.pathname : `?ws=${encodeURIComponent(w)}`);
   };
   useEffect(() => { if (!DETACHED && c.app) document.title = c.app; }, [c.app]);
+  // "Open in Articulation" (from this window or a detached one) switches the workspace
+  const goRef = useRef(go);
+  goRef.current = go;
+  useEffect(() => (DETACHED ? undefined : speakView.onGo((w) => goRef.current(w))), []);
 
   const noteView = note && <div className={"note" + (note.error ? " err" : "")} role="status">{note.text}</div>;
 
@@ -187,8 +193,11 @@ function Commands({ t, onNote, workspace, bar = true }: {
   // in the articulation workspace the document is the score, and ▶ plays it
   const score = useScore();
   const art = workspace === "articulation";
-  const doc = art ? score?.id ?? null : w.speaker;
-  const docPath = art ? score?.score.path ?? null : sp?.path ?? null;
+  // in the speak workspace it is the talk, and ▶ plays the chosen sentence
+  const talk = useTalk();
+  const spk = workspace === "speak";
+  const doc = art ? score?.id ?? null : spk ? talk.tid : w.speaker;
+  const docPath = art ? score?.score.path ?? null : spk ? talk.talk?.path ?? null : sp?.path ?? null;
 
   const playScore = async () => {
     if (!score || !w.speaker) return;
@@ -202,13 +211,20 @@ function Commands({ t, onNote, workspace, bar = true }: {
       playScore().catch((e: Error) => onNote(t("note.play_failed", { message: e.message }), true));
       return;
     }
+    if (spk) {
+      if (!talk.tid || !talk.sid) return;
+      const r = speakView.shared.range;
+      playSentence(talk.tid, talk.sid, r ? r[0] : 0, r ? r[1] : undefined)
+        .catch((e: Error) => onNote(t("note.play_failed", { message: e.message }), true));
+      return;
+    }
     if (!w.speaker || !w.shape || !sp) return;
     // the values on screen now, edits included; in the glottis workspace with the chosen glottis shape
     const g = workspace === "glottis" ? w.gshape ?? undefined : undefined;
     player.play(w.speaker, [...sp.tract.shapes[w.shape]], 1.0, g)
       .catch((e: Error) => onNote(t("note.play_failed", { message: e.message }), true));
   };
-  const saveAs = () => { if (doc) setDialog(suggestName(docPath, doc, art ? ".ges" : ".speaker")); };
+  const saveAs = () => { if (doc) setDialog(suggestName(docPath, doc, art ? ".ges" : spk ? ".talk.json" : ".speaker")); };
   const save = async () => {
     if (!doc) return;
     try {
@@ -247,7 +263,8 @@ function Commands({ t, onNote, workspace, bar = true }: {
   // While a score plays, the playhead follows it (the other windows through the channel).
   useEffect(() => {
     if (bar && art && p.status === "playing") articulation.set({ time: p.position });
-  }, [bar, art, p.status, p.position]);
+    if (bar && spk && p.status === "playing") speakView.set({ time: p.position });
+  }, [bar, art, spk, p.status, p.position]);
   useEffect(() => {
     if (!bar) return;
     const f = () => setOpening(true);
@@ -258,7 +275,9 @@ function Commands({ t, onNote, workspace, bar = true }: {
   // Closing the main window with unsaved values asks first.
   useEffect(() => {
     if (!bar) return;
-    const f = (e: BeforeUnloadEvent) => { if (client.editedCount() > 0) e.preventDefault(); };
+    const f = (e: BeforeUnloadEvent) => {
+      if (client.editedCount() > 0 || Object.values(client.project?.talks ?? {}).some((x) => x.modified)) e.preventDefault();
+    };
     window.addEventListener("beforeunload", f);
     return () => window.removeEventListener("beforeunload", f);
   }, [bar]);
@@ -277,12 +296,13 @@ function Commands({ t, onNote, workspace, bar = true }: {
   const n = c.editedCount();
   const status = (n ? t("status.unsaved", { n }) : t("status.saved"))
     + (w.speaker ? " · " + t("status.speaker", { name: w.speaker }) : "")
-    + (art && score ? " · " + t("status.score", { name: score.score.path?.split(/[\\/]/).pop() ?? score.id }) : "");
-  const range = art ? articulation.shared.range : null;
+    + (art && score ? " · " + t("status.score", { name: score.score.path?.split(/[\\/]/).pop() ?? score.id }) : "")
+    + (spk && talk.tid ? " · " + t("status.talk", { name: (talk.talk?.path?.split(/[\\/]/).pop() ?? talk.tid) + (talk.talk?.modified ? " *" : "") }) : "");
+  const range = art ? articulation.shared.range : spk ? speakView.shared.range : null;
   const playing = p.status !== "idle";
   return (
     <footer className="status">
-      <button className="tbtn icon" onClick={play} disabled={art ? !score || !w.speaker : !w.shape} aria-pressed={playing}
+      <button className="tbtn icon" onClick={play} disabled={art ? !score || !w.speaker : spk ? !talk.sid : !w.shape} aria-pressed={playing}
         title={playing ? t("stop") : t(range ? "play_range" : "play")} aria-label={playing ? t("stop") : t("play")}>{playing ? "■" : "▶"}</button>
       <span className="mono">{p.position.toFixed(3)} s</span>
       {range && <span className="mono clip st-range">{t("status.range", { a: range[0].toFixed(3), b: range[1].toFixed(3) })}</span>}

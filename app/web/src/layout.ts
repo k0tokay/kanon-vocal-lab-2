@@ -32,6 +32,10 @@ export function defaultLayout(workspace: string): Node {
         split("column", [0.73, 0.27], [leaf("score"), leaf("parea")]),
         split("column", [0.47, 0.53], [leaf("gesture"), leaf("ptract")]),
       ]);
+    case "speak":
+      return split("row", [0.21, 0.57, 0.22], [
+        leaf("talklist"), leaf("sentence"), split("column", [0.45, 0.55], [leaf("gensettings"), leaf("layers")]),
+      ]);
     case "tract":
     default:
       return split("row", [0.72, 0.28], [

@@ -2,7 +2,7 @@
 
 VocalTractLab の wxWidgets の GUI を置き換える新しい GUI．アプリ名は未定で，仮の名前 `noygcoelo-keln`(コノメノで「声道-計算機」．ユーザーの第一候補)は [app_core/names.py](app_core/names.py) の定数だけにある．画面の左上と窓の題もそこから来る(フォルダ `app/` とパッケージ `app_core` も仮)．
 
-いまは **第5段**：データ・操作・元に戻す・VTL の呼び出し・サーバー(第1段)，声道ワークスペースの画面(第2段)，Blender 風の区画(第3段)，保存と持続母音の再生(第4段)に，声帯ワークスペース(第5段)が付いた．
+いまは **第7段**：データ・操作・元に戻す・VTL の呼び出し・サーバー(第1段)，声道ワークスペースの画面(第2段)，Blender 風の区画(第3段)，保存と持続母音の再生(第4段)，声帯ワークスペース(第5段)，調音ワークスペース(第6段)に，話すワークスペース(第7段)が付いた．
 
 ## すぐ試す
 
@@ -24,6 +24,8 @@ app/start.sh
 | [app_core/score.py](app_core/score.py) | 発話動作(`.ges`)を木として読む．変えていない系列はバイト単位でそのまま，変えた系列は VTL と同じ書式で書く．番地は `("sequence", 種類)` で，値はジェスチャ(値，傾き，長さ，時定数，中立)の並び |
 | [app_core/ops.py](app_core/ops.py) | 操作の仕組み：登録，変更の記録，履歴の1歩 |
 | [app_core/operators.py](app_core/operators.py) | 操作そのもの(`tract.set_param`，`glottis.set_param`，`glottis.set_static`，`glottis.select_model`，形状の `add_shape`・`duplicate_shape`・`rename_shape`・`delete_shape`(`tract.` と `glottis.`)，`status.set`，発話動作の `gesture.set`・`gesture.set_boundary`・`gesture.split`・`gesture.delete`・`gesture.add`) |
+| [app_core/speak.py](app_core/speak.py) | 日本語の文 → モーラとアクセント句 → VTL の分節 → 発話動作．`experiments/japanese-accent` の `accent.py`・`accent_f0.py` を移したもの(規則 v1.1.4，`timing = ja`，学習した F0)．入力・中間・スコア・上書きの4層，文の並び(`.talk.json`) |
+| [app_core/talk_ops.py](app_core/talk_ops.py) | 文の操作(`talk.add_sentence`・`delete_sentence`・`move_sentence`・`set_text`・`set_accent`・`toggle_cut`・`set_boundary`・`set_pitch`・`set_setting`・`set_speaker`・`reset`・`drop_override`) |
 | [app_core/project.py](app_core/project.py) | プロジェクト：話者，履歴(1本)，元に戻す・やり直す，通知，保存と `.meta.json` |
 | [app_core/vtl.py](app_core/vtl.py) | VTL を呼ぶ層：面積関数，伝達関数，フォルマント，正中断面の輪郭 |
 | [app_core/server.py](app_core/server.py) | HTTP と WebSocket の最小のサーバー |
@@ -120,6 +122,8 @@ API は話者をファイルからしか読めず，同時に1人しか持てな
 | [web/src/components/Params.tsx](web/src/components/Params.tsx) | パラメタのスライダと数値入力 |
 | [web/src/articulation.ts](web/src/articulation.ts) | 調音ワークスペースの見る側の状態：再生位置，範囲，選んだジェスチャ(窓どうしで共有)，拡大率・系列の高さ・畳み(窓ごと) |
 | [web/src/components/Score.tsx](web/src/components/Score.tsx) | ジェスチャスコアの時間軸，ジェスチャの区画，再生位置の声道・面積関数，スコアを開く窓 |
+| [web/src/speak.ts](web/src/speak.ts) | 話すワークスペースの見る側の状態：選んだ文と音素，再生位置，範囲(窓どうしで共有)．モーラのかな |
+| [web/src/components/Speak.tsx](web/src/components/Speak.tsx) | 文の一覧，文の編集(アクセント・音素の長さ・高さ)，生成の設定，層 |
 | [web/src/i18n/](web/src/i18n/) | 翻訳ファイル(`en.json` が既定，`ja.json`) |
 | [web/src/styles.css](web/src/styles.css) | トークンと見た目(schedule2 の principles.md に従う) |
 
@@ -160,6 +164,22 @@ API は話者をファイルからしか読めず，同時に1人しか持てな
 - ジェスチャ：値(形状は一覧から．声門の形状の系列は声門の形状)，中立，開始(前の長さで決まる．読むだけ)，長さ，時定数，F0 では傾き．数値は声道と同じ行(ドラッグは1歩)．VTL の範囲に切り詰め，"%f" の6桁に丸める．前へ・次へ，再生位置で分ける，再生位置に足す(形状の系列なら中立，数値の系列は切ったところの値．終わりより後なら中立の間を置いてから足す)，削除(その時間は前のジェスチャへ．最初なら次へ．最後の1つは消さない)．
 - 再生位置の声道・面積関数：その時刻のパラメタで描く．再生位置・範囲・選んだジェスチャ・音の表示は窓どうしで共有する(BroadcastChannel)．
 - ▶ と Space は，範囲があればその範囲，なければ全体を鳴らし，再生位置が付いてくる．保存・名前を付けて保存・Cmd/Ctrl+S は開いている発話動作に対して働く(守るファイルの扱いは話者と同じ．`.ges.meta.json` に記録)．
+
+### 話すワークスペース
+
+区画の種類：文(`talklist`)，文の編集(`sentence`)，生成の設定(`gensettings`)，層(`layers`)．文の並びは `.talk.json` で，起動時の `--talk PATH` で開く(無ければ見本の文が1つの名前なしの並び)．保存・名前を付けて保存は並びに対して働く(`.talk.meta.json` に記録)．
+
+- 層：**入力**(テキスト，話者，設定，手直しの差分．保存するのはこれだけ) → **中間**(モーラ，句，音素と時刻，F0 とその点．入力から毎回作る) → **スコア**(VTL の分節規則と日本語の手直しで作る `.ges`．キャッシュ) → **上書き**(調音での手直し)．手直しの無い文は，元のスクリプトと同じ `.seg` とスコアになる(テストで確かめる．pyopenjtalk の版でアクセントが変わるので，同じ環境で比べる)．
+- 文の編集：上に文の入力欄(Enter か欄を離れると確定)．下に時刻の目盛り，音，アクセント，音素，高さの欄．
+  - アクセント：モーラを押すとその後で下がる(もう一度で平板)．モーラの間を押すと句を分ける・つなぐ(ポーズの後はいつも句の始め)．元と違う句は特色．
+  - 音素：ブロックの右の縁のドラッグで，その音素と次の音素の長さが変わる(次の音素は終わりを保つ)．差分は「番号:音素名」で持つ．
+  - 高さ：モーラの母音の中ほどの点を上下にドラッグ(半音で持ち，点の間は直線で補間．ダブルクリックで戻す)．太線は手直しを足した F0，細線は手直し前，点線は藤崎モデルの規則．
+  - 目盛りのクリックで再生位置，ドラッグで範囲．▶ と Space は選んだ文(範囲があればその範囲)を鳴らす．一覧の ▶ はその文を鳴らす．
+  - ドラッグはどれも履歴の1歩．
+- 生成の設定：話者，規則の版，F0 モデル(学習 / 藤崎モデルの規則)，無声化，i の前の kʲ，話速，高さの平均と幅．文ごと．話速を変えると長さの手直しも同じ比で変わる．
+- F0 モデル：`VTL_F0_MODEL`，無ければ main の checkout の `experiments/world-decomposition/out/f0-model.pkl`(git に入れない)．読めなければ規則の F0 に替え，文の編集の上と層にそう出す．学習モデルを使うには，その venv に scikit-learn と pyopenjtalk-plus が要る．
+- 調音で開く：文のスコアを調音ワークスペースで開き，ワークスペースを切り替える．そのスコアは文に**つながって**いて，そこでの手直しは同じ履歴の1歩で文の上書きになる(系列ごとに，生成したスコアと違うジェスチャの並び．両端と各ジェスチャの終わりを「音素の番号・名前・その中の割合」で持つ)．文を直すとスコアを作り直し，上書きをもう一度当てる(音素の並びを前と比べて，同じ音素が残っていれば当て，伸び縮みに付いていく)．当てられないものは「外れた」として層に並べ，捨てられる．
+- 文の一覧：⋮⋮ のドラッグで並べ替え，× で削除(最後の1つは残す)，「+ 文を足す」．手直しのある文に ●．
 
 ### 形状の一覧と整備の状態
 

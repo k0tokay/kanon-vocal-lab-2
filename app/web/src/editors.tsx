@@ -10,12 +10,13 @@ import { Params } from "./components/Params";
 import { AreaPlot, SpectrumPlot, TractView } from "./components/plots";
 import { ShapeList } from "./components/Shapes";
 import { AreaAtPlayhead, GestureEditor, GestureInfo, PlayheadInfo, ScoreInfo, ScoreView, TractAtPlayhead } from "./components/Score";
+import { GenSettings, GenSettingsInfo, Layers, SentenceEditor, SentenceInfo, TalkList, TalkListInfo } from "./components/Speak";
 import { GShapeList, GShapeParams, ModelList, StaticParams, WaveView, useGlottisWave } from "./components/Glottis";
 
 export interface EditorKind {
   id: string;
   /** The standard workspace it belongs to ("ws.<group>" names it in the editor menu). */
-  group: "tract" | "glottis" | "articulation";
+  group: "tract" | "glottis" | "articulation" | "speak";
   /** Smallest body size in px (the 32 px header comes on top). */
   min: { w: number; h: number };
   /** Text right of the editor name in the header (cut with … when narrow). */
@@ -203,6 +204,34 @@ export const EDITORS: EditorKind[] = [
     min: { w: 160, h: 96 },
     Info: PlayheadInfo,
     Body: AreaAtPlayhead,
+  },
+  // -- the speak workspace -----------------------------------------------------
+  {
+    id: "talklist",
+    group: "speak",
+    min: { w: 200, h: 96 },
+    Info: TalkListInfo,
+    Body: TalkList,
+  },
+  {
+    id: "sentence",
+    group: "speak",
+    min: { w: 320, h: 200 },
+    Info: SentenceInfo,
+    Body: SentenceEditor,
+  },
+  {
+    id: "gensettings",
+    group: "speak",
+    min: { w: 240, h: 96 },
+    Info: GenSettingsInfo,
+    Body: GenSettings,
+  },
+  {
+    id: "layers",
+    group: "speak",
+    min: { w: 200, h: 96 },
+    Body: Layers,
   },
 ];
 

@@ -170,7 +170,7 @@ class Project:
         sid = tk.free_id()
         tk.sentences[sid] = speak.new_sentence(sid, text)
         tk.order = [sid]
-        tid = talk_id or self._free_id("talk")
+        tid = talk_id or self._free_id("untitled")
         self._add_doc(self.talks, tid, tk)
         self._emit({"type": "talk_opened", "talk": tid})
         return tid

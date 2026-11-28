@@ -706,6 +706,28 @@ def intermediate(sentence: dict) -> Intermediate:
                         source, why if st["f0"] == "learned" and source == "rule" else "", orig, edited)
 
 
+_inters: OrderedDict[str, Intermediate] = OrderedDict()
+_inter_lock = threading.Lock()
+
+
+def intermediate_cached(sentence: dict) -> Intermediate:
+    """`intermediate`, kept for the last sentences asked (by what it depends on; do not change the result)."""
+    st = settings_of(sentence)
+    why = load_model()[1] if st["f0"] == "learned" else ""
+    k = json.dumps([{x: sentence.get(x) for x in ("text", "accent", "lengths", "pitch")}, st, str(model_path()), why],
+                   sort_keys=True, ensure_ascii=False)
+    with _inter_lock:
+        if k in _inters:
+            _inters.move_to_end(k)
+            return _inters[k]
+    i = intermediate(sentence)
+    with _inter_lock:
+        _inters[k] = i
+        while len(_inters) > 64:
+            _inters.popitem(last=False)
+    return i
+
+
 # ---------------------------------------------------------------------------
 # The score layer and the overrides
 
@@ -817,7 +839,7 @@ class Generator:
             if k in self.items:
                 self.items.move_to_end(k)
                 return self.items[k]
-        inter = intermediate(sentence)
+        inter = intermediate_cached(sentence)
         text = backend().segments_to_score(speaker, inter.seg_text)
         sc = Score(xmltree.parse(text))
         patched = patch_score(dict(sc.sequences), inter.segments)
