@@ -194,6 +194,8 @@ v1.2.0 の近くでの変化(筋と収束は活動・値 +0.1，圧と寸法は 
 |---|---|---|
 | `Background noise level` (dB) | 出力 1 に対する RMS．**−120 dB は無効** | −120 |
 | `Background noise cutoff` (Hz) | 低域通過の遮断周波数 | 300 |
+| `Background noise highpass` (Hz) | 高域通過の遮断周波数([noise-band](../noise-band/README.md) で追加) | 50 |
+| `Background noise gate flow` (cm³/s) | 0 は常に鳴る．正なら声門の流量でゲートし，ポーズでは鳴らない(同上) | 0 |
 
 - TBCM と Geometric glottis 2025 にある．計算は `Synthesizer::getBackgroundNoiseSample`．既定では出力は以前とビット単位で同じ(v1.1.0，v1.2.0，JD2 の文で確認)．
 - cutoff 300 Hz は，最初の録音の声の前の雑音の傾き(100–500 Hz に対して 0.5–1 kHz −4，1–2 kHz −8，2–4 kHz −13 dB)に近い．撮り直しの録音の傾きはこれより急．
