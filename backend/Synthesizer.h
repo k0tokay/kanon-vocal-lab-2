@@ -137,13 +137,14 @@ private:
   std::normal_distribution<double> noiseDistribution;
   double noiseLowpass{ 0.0 };
   double noiseHighpass{ 0.0 };
+  double noiseGateFlow{ 0.0 };   ///< Smoothed glottal flow for the gate (cm^3/s).
 
   // **************************************************************************
   // Private functions.
   // **************************************************************************
 
 private:
-  double getBackgroundNoiseSample();
+  double getBackgroundNoiseSample(double glottalFlow_cm3_s);
   static bool parseTextLine(string line, int numValues, double *values);
 
 };

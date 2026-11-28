@@ -64,6 +64,8 @@ public:
     ASPIRATION_CUTOFF,
     BACKGROUND_NOISE_LEVEL,
     BACKGROUND_NOISE_CUTOFF,
+    BACKGROUND_NOISE_HIGHPASS,
+    BACKGROUND_NOISE_GATE_FLOW,
     NUM_STATIC_PARAMS
   };
 
@@ -102,6 +104,8 @@ public:
   double getAspirationCutoff_Hz();
   double getBackgroundNoiseLevel_dB();
   double getBackgroundNoiseCutoff_Hz();
+  double getBackgroundNoiseHighpass_Hz();
+  double getBackgroundNoiseGateFlow_cm3_s();
 
   // **************************************************************************
   // Private data.

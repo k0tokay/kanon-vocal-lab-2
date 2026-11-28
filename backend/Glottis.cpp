@@ -30,6 +30,7 @@ const double Glottis::DEFAULT_ASPIRATION_STRENGTH_DB = -40.0;
 const double Glottis::DEFAULT_ASPIRATION_CUTOFF_HZ = 1000.0;
 const double Glottis::BACKGROUND_NOISE_OFF_DB = -120.0;
 const double Glottis::DEFAULT_BACKGROUND_NOISE_CUTOFF_HZ = 300.0;
+const double Glottis::DEFAULT_BACKGROUND_NOISE_HIGHPASS_HZ = 50.0;
 
 // ****************************************************************************
 /// Default implementation.
@@ -67,6 +68,24 @@ double Glottis::getBackgroundNoiseLevel_dB()
 double Glottis::getBackgroundNoiseCutoff_Hz()
 {
   return DEFAULT_BACKGROUND_NOISE_CUTOFF_HZ;
+}
+
+
+// ****************************************************************************
+// ****************************************************************************
+
+double Glottis::getBackgroundNoiseHighpass_Hz()
+{
+  return DEFAULT_BACKGROUND_NOISE_HIGHPASS_HZ;
+}
+
+
+// ****************************************************************************
+// ****************************************************************************
+
+double Glottis::getBackgroundNoiseGateFlow_cm3_s()
+{
+  return 0.0;
 }
 
 

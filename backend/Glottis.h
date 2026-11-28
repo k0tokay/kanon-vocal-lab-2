@@ -51,6 +51,8 @@ public:
   /// At or below this level no background noise is added.
   static const double BACKGROUND_NOISE_OFF_DB;
   static const double DEFAULT_BACKGROUND_NOISE_CUTOFF_HZ;
+  /// Corner of the fixed first-order highpass of the background noise.
+  static const double DEFAULT_BACKGROUND_NOISE_HIGHPASS_HZ;
 
   struct Parameter
   {
@@ -102,6 +104,12 @@ public:
   virtual double getBackgroundNoiseLevel_dB();
   /// Corner of the first-order lowpass that shapes this noise.
   virtual double getBackgroundNoiseCutoff_Hz();
+  /// Corner of the first-order highpass of this noise (50 Hz against rumble).
+  virtual double getBackgroundNoiseHighpass_Hz();
+  /// Glottal flow at which the background noise reaches its level. The noise
+  /// is scaled by min(1, smoothed glottal flow / this flow), so that it is
+  /// only heard while air flows. 0 = no gate (the noise is always on).
+  virtual double getBackgroundNoiseGateFlow_cm3_s();
   /// Folds that close within few samples; see TdsModel::setRapidGlottalClosure().
   virtual bool hasRapidClosure() { return false; }
 

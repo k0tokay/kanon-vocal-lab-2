@@ -73,7 +73,10 @@ GeometricGlottis2025::GeometricGlottis2025()
     { "Aspiration cutoff", "aspiration_cutoff", "Hz", 1, "Hz", 300.0, 8000.0, 1000.0, 1000.0 },
     // Stationary noise added to the radiated sound (Synthesizer), not to the flow.
     { "Background noise level", "background_noise_level", "dB", 1, "dB", -120.0, 0.0, -120.0, -120.0 },
-    { "Background noise cutoff", "background_noise_cutoff", "Hz", 1, "Hz", 20.0, 20000.0, 300.0, 300.0 }
+    { "Background noise cutoff", "background_noise_cutoff", "Hz", 1, "Hz", 20.0, 20000.0, 300.0, 300.0 },
+    { "Background noise highpass", "background_noise_highpass", "Hz", 1, "Hz", 20.0, 20000.0, 50.0, 50.0 },
+    // 0 = always on; otherwise the noise follows the glottal flow up to this flow.
+    { "Background noise gate flow", "background_noise_gate_flow", "cm^3/s", 1, "cm^3/s", 0.0, 2000.0, 0.0, 0.0 }
   };
 
   staticParams.clear();
@@ -767,4 +770,22 @@ double GeometricGlottis2025::getBackgroundNoiseLevel_dB()
 double GeometricGlottis2025::getBackgroundNoiseCutoff_Hz()
 {
   return staticParams[BACKGROUND_NOISE_CUTOFF].x;
+}
+
+
+// ****************************************************************************
+// ****************************************************************************
+
+double GeometricGlottis2025::getBackgroundNoiseHighpass_Hz()
+{
+  return staticParams[BACKGROUND_NOISE_HIGHPASS].x;
+}
+
+
+// ****************************************************************************
+// ****************************************************************************
+
+double GeometricGlottis2025::getBackgroundNoiseGateFlow_cm3_s()
+{
+  return staticParams[BACKGROUND_NOISE_GATE_FLOW].x;
 }

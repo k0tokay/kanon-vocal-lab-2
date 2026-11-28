@@ -104,6 +104,7 @@ void Synthesizer::reset()
   noiseDistribution.reset();
   noiseLowpass = 0.0;
   noiseHighpass = 0.0;
+  noiseGateFlow = 0.0;
 
   int i;
 
@@ -337,7 +338,8 @@ double Synthesizer::addSample(double* glottisParams, Tube* tube, ofstream* miscF
 
   // Scale the output to the range [-1, +1].
   double audioSample = outputPressureFilter.getOutputSample(outputPressure[k]) * 1e-7;
-  audioSample += getBackgroundNoiseSample();
+  tdsModel->getSectionFlow(Tube::UPPER_GLOTTIS_SECTION, inflow_cm3_s, outflow_cm3_s);
+  audioSample += getBackgroundNoiseSample(outflow_cm3_s);
 
   // **************************************************************
   // Write different quantities (area, pressure, flow, velocity) at 
@@ -396,13 +398,18 @@ double Synthesizer::addSample(double* glottisParams, Tube* tube, ofstream* miscF
 
 // ****************************************************************************
 /// Stationary Gaussian noise with a first-order lowpass at the cutoff of the
-/// glottis model and a fixed highpass against rumble. The gain makes the RMS
-/// value equal to the level of the glottis model.
+/// glottis model and a first-order highpass (50 Hz by default, against
+/// rumble). The gain makes the RMS value equal to the level of the glottis
+/// model. With a gate flow > 0, the noise is scaled by
+/// min(1, glottal flow / gate flow), the flow smoothed over 10 ms, so that it
+/// is silent while no air flows (pauses). Without gate the output is the same
+/// as before the gate existed.
 // ****************************************************************************
 
-double Synthesizer::getBackgroundNoiseSample()
+double Synthesizer::getBackgroundNoiseSample(double glottalFlow_cm3_s)
 {
-  const double HIGHPASS_HZ = 50.0;
+  const double HIGHPASS_HZ = glottis->getBackgroundNoiseHighpass_Hz();
+  const double GATE_TIME_CONSTANT_S = 0.010;
   double level_dB = glottis->getBackgroundNoiseLevel_dB();
 
   if (level_dB <= Glottis::BACKGROUND_NOISE_OFF_DB)
@@ -424,7 +431,22 @@ double Synthesizer::getBackgroundNoiseSample()
   // Variance of the output for white noise of variance 1.
   double variance = 2.0 * (1.0 - p) * (1.0 - p) / ((1.0 + p) * (1.0 + q) * (1.0 - p * q));
 
-  return out * pow(10.0, level_dB / 20.0) / sqrt(variance);
+  // Same order of operations as without the gate, for bit-identical output.
+  double sample = out * pow(10.0, level_dB / 20.0) / sqrt(variance);
+
+  double gateFlow = glottis->getBackgroundNoiseGateFlow_cm3_s();
+  if (gateFlow > 0.0)
+  {
+    double a = 1.0 - exp(-1.0 / (GATE_TIME_CONSTANT_S * (double)AUDIO_SAMPLING_RATE_HZ));
+    double flow = (glottalFlow_cm3_s > 0.0) ? glottalFlow_cm3_s : 0.0;
+    noiseGateFlow += a * (flow - noiseGateFlow);
+    if (noiseGateFlow < gateFlow)
+    {
+      sample *= noiseGateFlow / gateFlow;
+    }
+  }
+
+  return sample;
 }
 
 
