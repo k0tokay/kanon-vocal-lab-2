@@ -819,7 +819,7 @@ class Generated:
 class Generator:
     """Sentence input -> intermediate and the generated score, cached by what they depend on."""
 
-    def __init__(self, size: int = 32):
+    def __init__(self, size: int = 96):
         self.size = size
         self.items: OrderedDict[str, Generated] = OrderedDict()
         self.lock = threading.Lock()

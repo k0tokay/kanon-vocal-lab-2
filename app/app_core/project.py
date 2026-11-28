@@ -1,7 +1,8 @@
 """The project: the data the server holds, its one undo history, and listeners.
 
-It holds documents of three kinds, each under an id: speakers (`.speaker`),
-one gestural score (`.ges`) and talks (`.talk.json`, sentences to speak). All
+It holds documents of four kinds, each under an id: speakers (`.speaker`),
+one gestural score (`.ges`), talks (`.talk.json`, sentences to speak) and
+compares (`.compare.json`, conditions heard side by side). All
 are edited through operations, share the one history, and are saved with the
 same rules. Tracks, clips and works come later.
 
@@ -25,6 +26,8 @@ from .names import APP_ID
 from .ops import OPERATORS, Change, Context, History, OpsNamespace, Step
 from . import speak
 from . import talk_ops  # noqa: F401  (registers the talk operations)
+from . import compare as cm
+from . import compare_ops  # noqa: F401  (registers the compare operations)
 from .score import Score
 from .speaker import STATUS_LEVELS, Speaker
 
@@ -77,6 +80,7 @@ class Project:
         self.speakers: dict[str, Speaker] = {}
         self.scores: dict[str, Score] = {}  # one at a time for now
         self.talks: dict[str, speak.Talk] = {}
+        self.compares: dict[str, cm.Compare] = {}
         self.links: dict[str, tuple[str, str]] = {}  # score id -> (talk id, sentence id)
         self.history = History()
         self.ops = OpsNamespace(self)
@@ -88,18 +92,21 @@ class Project:
 
     # -- documents ----------------------------------------------------------
 
-    def doc(self, doc_id: str) -> Speaker | Score | speak.Talk:
-        """A speaker, a score or a talk by its id (ids are unique across all)."""
+    def doc(self, doc_id: str) -> Speaker | Score | speak.Talk | cm.Compare:
+        """A speaker, a score, a talk or a compare by its id (ids are unique across all)."""
         if doc_id in self.speakers:
             return self.speakers[doc_id]
         if doc_id in self.scores:
             return self.scores[doc_id]
         if doc_id in self.talks:
             return self.talks[doc_id]
-        raise KeyError(f"no speaker, score or talk {doc_id!r}")
+        if doc_id in self.compares:
+            return self.compares[doc_id]
+        raise KeyError(f"no speaker, score, talk or compare {doc_id!r}")
 
     def _taken(self, doc_id: str) -> bool:
-        return doc_id in self.speakers or doc_id in self.scores or doc_id in self.talks
+        return (doc_id in self.speakers or doc_id in self.scores or doc_id in self.talks
+                or doc_id in self.compares)
 
     def _free_id(self, base: str) -> str:
         sid, k = base, 2
@@ -174,6 +181,62 @@ class Project:
         self._add_doc(self.talks, tid, tk)
         self._emit({"type": "talk_opened", "talk": tid})
         return tid
+
+    # -- compares ---------------------------------------------------------------
+
+    def open_compare(self, path: str | Path, compare_id: str | None = None) -> str:
+        """Load a `.compare.json`. Opening is not an undoable operation."""
+        c = cm.Compare.load(path)
+        cid = compare_id or self._free_id(Path(path).name.removesuffix(".compare.json"))
+        self._add_doc(self.compares, cid, c)
+        self._emit({"type": "compare_opened", "compare": cid})
+        return cid
+
+    def new_compare(self, compare_id: str | None = None) -> str:
+        """An untitled compare: the reference set, and each open speaker as a condition."""
+        c = cm.Compare()
+        for sp in self.speakers.values():
+            if sp.path:
+                c.conditions.append(cm.new_condition(c.free_condition_id(), Path(sp.path).resolve()))
+        cid = compare_id or self._free_id("untitled-compare")
+        self._add_doc(self.compares, cid, c)
+        self._emit({"type": "compare_opened", "compare": cid})
+        return cid
+
+    def _record_compare(self, cmp: cm.Compare, out: Path) -> list[str]:
+        """Write to each compared speaker's `.meta.json` what it scored on this set
+        (one entry per compare file and condition, replaced at each save). Protected
+        speakers (hand-made, from recordings) are left alone. Returns the files written."""
+        written = []
+        res = cmp.results()
+        for c in cmp.conditions:
+            r = res.get(c["id"])
+            p = Path(c["speaker"])
+            if not r or not r["n"] or PROTECTED.search(p.name) or not p.is_file():
+                continue
+            mp = meta_path(p)
+            meta: dict = {}
+            if mp.exists():
+                try:
+                    meta = json.loads(mp.read_text(encoding="utf-8"))
+                except ValueError:
+                    continue  # not ours to repair
+            meta.setdefault("app", APP_ID)
+            open_id = next((k for k, sp in self.speakers.items()
+                            if sp.path and Path(sp.path).resolve() == p.resolve()), None)
+            entry = {
+                "time": _iso(time.time()), "compare": str(out), "condition": c["id"],
+                "settings": c["settings"], "sha256": cm.file_sha256(p),
+                "unsaved_edits": bool(open_id and self.is_modified(open_id)),
+                "sentences": len(cmp.sentences), "rounds": r["n"], "mean": r["mean"],
+                "by_sentence": r["by_sentence"],
+            }
+            entries = [e for e in meta.get("compares", [])
+                       if not (e.get("compare") == str(out) and e.get("condition") == c["id"])]
+            meta["compares"] = entries + [entry]
+            mp.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            written.append(str(mp))
+        return written
 
     def sentence_speaker(self, sentence: dict) -> Speaker:
         sid = sentence.get("speaker")
@@ -296,7 +359,10 @@ class Project:
         mp.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         self._unsaved_log[speaker_id] = []
         self._saved[speaker_id] = {}
-        kind = "speaker" if isinstance(sp, Speaker) else "score" if isinstance(sp, Score) else "talk"
+        if isinstance(sp, cm.Compare):
+            self._record_compare(sp, out)
+        kind = ("speaker" if isinstance(sp, Speaker) else "score" if isinstance(sp, Score)
+                else "compare" if isinstance(sp, cm.Compare) else "talk")
         self._emit({"type": f"{kind}_saved",
                     "speaker": speaker_id, "path": str(out)})
         return out
@@ -312,7 +378,8 @@ class Project:
         folder, `~` is expanded and `.speaker` (`.ges` for a score, `.talk.json` for
         a talk) is added when missing."""
         sp = self.doc(speaker_id)
-        suffix = ".speaker" if isinstance(sp, Speaker) else ".ges" if isinstance(sp, Score) else ".talk.json"
+        suffix = (".speaker" if isinstance(sp, Speaker) else ".ges" if isinstance(sp, Score)
+                  else ".compare.json" if isinstance(sp, cm.Compare) else ".talk.json")
         if path is None or str(path).strip() == "":
             if sp.path is None:
                 raise ValueError("no path to save to")
@@ -321,7 +388,11 @@ class Project:
         if not p.is_absolute():
             p = (Path(sp.path).parent if sp.path else Path.cwd()) / p
         if not p.name.endswith(suffix):
-            p = p.with_name(p.name.removesuffix(".talk") + suffix if suffix == ".talk.json" else p.name + suffix)
+            if suffix.endswith(".json"):  # foo, foo.talk, foo.json -> foo.talk.json
+                stem = p.name.removesuffix(".json").removesuffix(suffix.removesuffix(".json"))
+                p = p.with_name(stem + suffix)
+            else:
+                p = p.with_name(p.name + suffix)
         return p
 
     # -- listeners ------------------------------------------------------------
@@ -503,6 +574,9 @@ class Project:
             "talks": {tid: tk.to_json() | {
                 "modified": self.is_modified(tid),
             } for tid, tk in self.talks.items()},
+            "compares": {cid: c.to_json() | {
+                "modified": self.is_modified(cid),
+            } for cid, c in self.compares.items()},
             "history": self.history.state(),
             "operations": {n: {"label": o.label, "doc": o.doc} for n, o in OPERATORS.items()},
         }

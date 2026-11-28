@@ -27,6 +27,11 @@ HTTP
     POST /api/open_talk_score {talk, sentence, discard?}  open a sentence's score, linked to it
     POST /api/talk_view {talk, sentence}   moras, accent phrases, segments, F0 and overrides
     POST /api/score_sound {talk, sentence} also works for a sentence (as its score is now)
+    POST /api/open_compare {path}          open a `.compare.json` (conditions heard side by side)
+    POST /api/compare_view {compare, condition, sentence} -> segments, F0, measurements
+                        (no synthesis: from the intermediate layer, and the tract's formants)
+    POST /api/compare_sound {compare, condition, sentence} -> as score_sound, without the
+                        spectrogram (each condition and sentence is a slot of its own)
     POST /api/sustained {speaker, shape | params, glottis_shape?, duration?}  -> audio/wav (a held vowel)
     POST /api/glottis_wave {speaker, tract_shape, glottis_shape, duration?}
                         -> a few periods of glottal area, glottal flow and output, and f0
@@ -54,6 +59,7 @@ import numpy as np
 from aiohttp import WSMsgType, web
 
 from .names import APP_NAME
+from . import speak
 from .project import Project, SaveRefused
 from .vtl import Backend, backend, glottis_vector, wav_bytes
 
@@ -102,6 +108,14 @@ def handle(project: Project, msg: dict):
         return project.open_score(Path(msg["path"]).expanduser(), discard=bool(msg.get("discard")))
     if kind == "open_talk":
         return project.open_talk(Path(msg["path"]).expanduser())
+    if kind == "open_compare":
+        return project.open_compare(Path(msg["path"]).expanduser())
+    if kind == "compare_view":
+        return compare_view(project, msg)
+    if kind == "compare_sound":
+        v = dict(SCORE.sound(project, msg)[1])
+        v.pop("spectrogram", None)
+        return v
     if kind == "open_talk_score":
         return project.open_talk_score(msg["talk"], msg["sentence"], discard=bool(msg.get("discard")))
     if kind == "talk_view":
@@ -135,7 +149,6 @@ def talk_view(project: Project, req: dict) -> dict:
     """What the speak workspace draws of a sentence: the moras and accent phrases, the
     segments, the F0 (as made, before the pitch edits, and by the rules) with its points,
     and the overrides that apply and those that are detached."""
-    from . import speak
     s_in = project.sentence(req["talk"], req["sentence"])
     i = speak.intermediate_cached(s_in)  # no VTL here: the view does not wait for a synthesis
     ovs = s_in.get("overrides") or []
@@ -179,6 +192,35 @@ def talk_view(project: Project, req: dict) -> dict:
                                  "values": [x[0] for x in o["gestures"]]}
                                 for o in s_in.get("overrides") or []]},
         "model": str(speak.model_path()),
+    }
+
+
+def compare_view(project: Project, req: dict) -> dict:
+    """What the compare workspace draws of a condition and sentence besides the sound."""
+    from . import compare as cm
+    c = project.compares[req["compare"]]
+    cond, sent = c.condition(req["condition"]), c.sentence(req["sentence"])
+    sp, open_id = cm.speaker_of(project, cond)
+    s = cm.sentence_input(c, cond, sent)
+    try:
+        i = speak.intermediate_cached(s)
+    except ValueError as e:  # nothing to speak
+        return {"error": str(e)}
+    t = np.arange(0.0, i.duration, 0.005)
+    m = cm.measure(i)
+    voiced = np.zeros(len(t), bool)
+    for u, (a, b) in zip(i.units, i.spans):
+        if isinstance(u, speak.Mora):
+            voiced |= (t >= a) & (t < b)
+    for g in i.segments:
+        if g.tag in ("devoiced", "devoiced-onset"):
+            voiced &= ~((t >= g.t0) & (t < g.t0 + g.duration))
+    return {
+        "duration": i.duration, "speaker": open_id, "name": Path(cond["speaker"]).stem,
+        "segments": [{"name": g.name, "t0": g.t0, "dur": g.duration} for g in i.segments],
+        "f0": {"step": 0.005, "voiced": voiced.astype(int).tolist(),
+               "curve": np.round(np.asarray(i.f0(t), float), 1).tolist(), "source": i.source},
+        "measure": m | cm.formants_of(sp),
     }
 
 
@@ -230,7 +272,7 @@ class ScoreWork:
     of the history. Synthesis runs one at a time; a request still waiting when a
     newer one for the same score arrives gives up."""
 
-    def __init__(self, size: int = 8):
+    def __init__(self, size: int = 64):  # a compare's set: 4 conditions x 10 sentences and more
         self.size = size
         self.sounds: OrderedDict[str, tuple[bytes, dict]] = OrderedDict()
         self.params: OrderedDict[str, tuple[np.ndarray, np.ndarray]] = OrderedDict()  # tract, glottis
@@ -241,7 +283,16 @@ class ScoreWork:
 
     @staticmethod
     def inputs(project: Project, req: dict):
-        """(speaker, score text, duration, slot): an open score, or a talk's sentence."""
+        """(speaker, score text, duration, slot): an open score, a talk's sentence, or a
+        compare's sentence under one condition."""
+        if req.get("compare"):
+            from . import compare as cm
+            c = project.compares[req["compare"]]
+            cond, sent = c.condition(req["condition"]), c.sentence(req["sentence"])
+            sp, _ = cm.speaker_of(project, cond)
+            s = cm.sentence_input(c, cond, sent)
+            text, g, _, _ = speak.GENERATOR.final(s, sp)
+            return sp, text, g.inter.duration, f"compare:{req['compare']}:{cond['id']}:{sent['id']}"
         if req.get("talk"):
             s = project.sentence(req["talk"], req["sentence"])
             text, g, _, _ = project.talk_score(req["talk"], req["sentence"])
@@ -421,7 +472,7 @@ def make_app(project: Project) -> web.Application:
                 try:
                     msg = json.loads(m.data)
                     if msg.get("kind") in ("compute", "glottis_wave", "score_sound", "score_tract", "score_curves",
-                                           "talk_view", "open_talk_score"):
+                                           "talk_view", "open_talk_score", "compare_view", "compare_sound"):
                         # off the event loop: a synthesis may hold VTL for a second
                         tasks.add(t := asyncio.create_task(compute_reply(msg)))
                         t.add_done_callback(tasks.discard)
@@ -440,7 +491,8 @@ def make_app(project: Project) -> web.Application:
 
     app.router.add_get("/api/project", get_project)
     for kind in ("op", "drag_end", "undo", "redo", "save", "open_score", "compute", "glottis_wave",
-                 "score_sound", "score_tract", "score_curves", "open_talk", "open_talk_score", "talk_view"):
+                 "score_sound", "score_tract", "score_curves", "open_talk", "open_talk_score", "talk_view",
+                 "open_compare", "compare_view", "compare_sound"):
         app.router.add_post(f"/api/{kind}", route(kind))
     app.router.add_post("/api/sustained", sustained)
 
@@ -469,6 +521,8 @@ def main(argv=None) -> None:
                     help="open a .speaker file (repeatable)")
     ap.add_argument("--score", metavar="PATH", help="open a gestural score (.ges)")
     ap.add_argument("--talk", metavar="PATH", help="open sentences to speak (.talk.json); without, a new one")
+    ap.add_argument("--compare", metavar="PATH",
+                    help="open a compare (.compare.json); without, a new one with the open speakers")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8765)
     a = ap.parse_args(argv)
@@ -482,6 +536,10 @@ def main(argv=None) -> None:
         print("opened", project.open_talk(Path(a.talk)))
     else:
         project.new_talk(SAMPLE_SENTENCE)
+    if a.compare:
+        print("opened", project.open_compare(Path(a.compare)))
+    else:
+        project.new_compare()
     web.run_app(make_app(project), host=a.host, port=a.port)
 
 
