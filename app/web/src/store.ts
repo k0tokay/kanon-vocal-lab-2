@@ -159,7 +159,14 @@ class Client {
     p.scores ??= {};
     p.talks ??= {};
     p.compares ??= {};
-    for (const id of Object.keys(p.speakers)) this.speakerRev.set(id, (this.speakerRev.get(id) ?? 0) + 1);
+    // a speaker's revision changes only when its values do (a reload after a save keeps them)
+    for (const [id, sp] of Object.entries(p.speakers)) {
+      const sig = JSON.stringify([sp.tract, sp.glottis]);
+      if (this.speakerSig.get(id) !== sig) {
+        this.speakerSig.set(id, sig);
+        this.speakerRev.set(id, (this.speakerRev.get(id) ?? 0) + 1);
+      }
+    }
     for (const id of Object.keys(p.talks)) this.talkRev.set(id, (this.talkRev.get(id) ?? 0) + 1);
     this.edited.clear();
     for (const [sid, d] of [...Object.entries(p.speakers), ...Object.entries(p.scores)])
@@ -175,6 +182,7 @@ class Client {
   sentenceRev = new Map<string, number>();
   /** The same for speakers (an edit changes how a compare's condition sounds). */
   speakerRev = new Map<string, number>();
+  private speakerSig = new Map<string, string>();
 
   async refresh() { this.setProject(await this.request("project")); }
 
@@ -216,6 +224,7 @@ class Client {
     const sp = this.project?.speakers[c.speaker];
     if (!sp) return false;
     this.speakerRev.set(c.speaker, (this.speakerRev.get(c.speaker) ?? 0) + 1);
+    this.speakerSig.delete(c.speaker); // changed in place: the next reload compares afresh
     const k = key(c.speaker, c.address);
     if (c.edited) this.edited.set(k, c.saved); else this.edited.delete(k);
     const [kind] = c.address;
