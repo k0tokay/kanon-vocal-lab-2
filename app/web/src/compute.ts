@@ -61,3 +61,13 @@ export function useLatestFresh<R>(kind: string, payload: Record<string, unknown>
 
   return [result.r, result.k === inputKey];
 }
+
+/** `payload`, or while `hold` the last one that went before it, as long as `same` says it is
+ *  about the same thing (the same score, ...). Keeps a request from being asked again at
+ *  every move of a drag; the new one goes once the drag ends. */
+export function useHeld<P extends Record<string, unknown>>(payload: P | null, hold: boolean,
+  same: (a: P, b: P) => boolean): P | null {
+  const last = useRef<P | null>(null);
+  if (!hold || !last.current || !payload || !same(last.current, payload)) last.current = payload;
+  return last.current;
+}

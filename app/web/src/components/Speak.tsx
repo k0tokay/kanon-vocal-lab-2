@@ -7,7 +7,7 @@
 // edits as operations (talk.*), so each can be undone and a drag is one step.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useLatestFresh } from "../compute";
+import { useHeld, useLatestFresh } from "../compute";
 import type { T } from "../i18n";
 import { player, usePlayer } from "../player";
 import { kana, speakView, useSpeakView } from "../speak";
@@ -59,9 +59,12 @@ function deps(tid: string | null, sid: string | null) {
 
 export function useTalkView(): [TalkView | null, boolean] {
   const { tid, sid } = useTalk();
-  useClient();
-  return useLatestFresh<TalkView>("talk_view", deps(tid, sid));
+  const c = useClient();
+  // a drag of a speaker's values (in any window) does not make the sentence again at every move
+  return useLatestFresh<TalkView>("talk_view", useHeld(deps(tid, sid), c.speakerDragging(), sameSentence));
 }
+const sameSentence = (a: { talk: string; sentence: string }, b: { talk: string; sentence: string }) =>
+  a.talk === b.talk && a.sentence === b.sentence;
 
 /** The sound of the sentence. During a drag it is not asked for (each would be a synthesis):
  *  the request stays the one from before the drag, and the new one goes once at its end. */
@@ -73,7 +76,7 @@ function useSentenceSound(): [SoundView | null, boolean] {
   const last = useRef<Record<string, unknown> | null>(null);
   const want = v && !v.error ? deps(tid, sid) : null;
   const same = last.current && want && last.current.talk === want.talk && last.current.sentence === want.sentence;
-  const dragging = sv.shared.dragging || client.drags.size > 0;
+  const dragging = sv.shared.dragging || client.dragging;
   if (!dragging || !same) last.current = want;
   const [r, fresh] = useLatestFresh<SoundView>("score_sound", last.current);
   return [r, fresh && !dragging];

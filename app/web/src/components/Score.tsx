@@ -8,7 +8,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useLatest, useLatestFresh, type Computed } from "../compute";
+import { useHeld, useLatest, useLatestFresh, type Computed } from "../compute";
 import type { T } from "../i18n";
 import { LINE_LANES, ZOOM, HEIGHT, articulation, useArticulation } from "../articulation";
 import { usePlayer } from "../player";
@@ -58,18 +58,21 @@ function useDeps() {
   const c = useClient();
   const w = useWorkspace();
   const s = useScore();
-  if (!s || !w.speaker) return null;
-  return { score: s.id, speaker: w.speaker, rev: c.version };
+  const want = s && w.speaker ? { score: s.id, speaker: w.speaker, rev: c.version } : null;
+  // while a drag changes the speaker (its anatomy, a shape: in any window), the score's
+  // curves and tract stay as they were: once at the drag's end (each is a pass over the score)
+  return useHeld(want, c.speakerDragging(w.speaker), sameScore);
 }
+const sameScore = (a: { score: string; speaker: string }, b: { score: string; speaker: string }) =>
+  a.score === b.score && a.speaker === b.speaker;
 
 /** The score synthesized (synthesized again after every edit, by the server, one at a time). */
 export function useScoreSound(): [SoundView | null, boolean] {
-  // during a drag the request stays the one from before it: one synthesis at its end
+  // during a drag (of anything, in any window) the request stays the one from before it:
+  // one synthesis at its end
   const want = useDeps();
-  const last = useRef<Record<string, unknown> | null>(null);
-  const dragging = client.drags.size > 0;
-  if (!dragging || !last.current || !want || last.current.score !== want.score) last.current = want;
-  const [r, fresh] = useLatestFresh<SoundView>("score_sound", last.current);
+  const dragging = client.dragging;
+  const [r, fresh] = useLatestFresh<SoundView>("score_sound", useHeld(want, dragging, sameScore));
   return [r, fresh && !dragging];
 }
 

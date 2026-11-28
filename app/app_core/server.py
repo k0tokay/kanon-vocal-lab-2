@@ -291,6 +291,7 @@ class ScoreWork:
         self.sounds: OrderedDict[str, tuple[bytes, dict]] = OrderedDict()
         self.params: OrderedDict[str, tuple[np.ndarray, np.ndarray]] = OrderedDict()  # tract, glottis
         self.synth = threading.Lock()
+        self.params_lock = threading.Lock()
         self.latest: dict[str, int] = {}
         self.counter = 0
         self.guard = threading.Lock()
@@ -350,10 +351,12 @@ class ScoreWork:
 
     def _params(self, project: Project, req: dict) -> tuple[np.ndarray, np.ndarray]:
         k = self.key(project, req)
-        if k not in self.params:
-            sp, text, _, _ = self.inputs(project, req)
-            self._put(self.params, k, backend().score_tract_params(sp, text, TRACT_RATE, glottis=True))
-        return self.params[k]
+        # the curves and the tract at the playhead ask at the same moment: compute once
+        with self.params_lock:
+            if k not in self.params:
+                sp, text, _, _ = self.inputs(project, req)
+                self._put(self.params, k, backend().score_tract_params(sp, text, TRACT_RATE, glottis=True))
+            return self.params[k]
 
     def curves(self, project: Project, req: dict) -> dict:
         _, g = self._params(project, req)

@@ -148,6 +148,10 @@ class Client {
       return;
     }
     if (msg.history && this.project) this.project.history = msg.history;
+    // a drag goes on (in any window) while the history has an open step
+    if (msg.history?.open && msg.type === "changed")
+      for (const c of msg.changes as Change[]) this.dragDocs.add(c.speaker);
+    else if (msg.history && !msg.history.open) this.dragDocs.clear();
     if (msg.type === "changed") {
       let needFull = false;
       for (const c of msg.changes as Change[]) needFull = !this.apply(c) || needFull;
@@ -328,6 +332,17 @@ class Client {
   /** Drags of this window still going on (a slider, a boundary, a point): work that each
    *  move would start again, such as a synthesis, waits for their end. */
   drags = new Set<string>();
+  /** Documents (speakers, scores, talks) a drag in any window is changing now: the server's
+   *  history has an open step. Cleared when the step closes (the drag's end). */
+  dragDocs = new Set<string>();
+  /** A drag goes on, in this window or another: a synthesis waits for its end. */
+  get dragging() { return this.drags.size > 0 || this.dragDocs.size > 0; }
+  /** A drag is changing a speaker's values: what is computed from a score with that
+   *  speaker (sound, curves, the tract at the playhead) waits for its end. */
+  speakerDragging(speaker?: string | null) {
+    const sps = this.project?.speakers ?? {};
+    return speaker ? this.dragDocs.has(speaker) : [...this.dragDocs].some((d) => d in sps);
+  }
   undo() { return this.request("undo").catch((e) => this.report(e)); }
   redo() { return this.request("redo").catch((e) => this.report(e)); }
 

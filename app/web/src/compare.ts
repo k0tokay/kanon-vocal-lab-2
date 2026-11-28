@@ -193,7 +193,7 @@ class Sounds {
 
   /** Ask for views and sounds; `first` goes before what is queued. */
   want(cid: string, pairs: [Condition, string, string][], first = false) {
-    if (client.drags.size) return; // a slider is being dragged: once at its end
+    if (client.dragging) return; // a drag goes on (in any window): once at its end
     const ks = pairs.map(([c, s, text]) => this.key(cid, c, s, text));
     const add = (q: string[], k: string) => {
       const i = q.indexOf(k);
