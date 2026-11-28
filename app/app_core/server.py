@@ -130,6 +130,9 @@ def handle(project: Project, msg: dict):
         except SaveRefused as e:
             return {"ok": False, "reason": e.reason, "path": str(e.path)}
         return {"ok": True, "path": str(out)}
+    if kind == "export_wav":
+        from .export import export_wav
+        return export_wav(project, msg)
     if kind == "compute":
         return compute(project, msg)
     if kind == "glottis_wave":
@@ -472,7 +475,7 @@ def make_app(project: Project) -> web.Application:
                 try:
                     msg = json.loads(m.data)
                     if msg.get("kind") in ("compute", "glottis_wave", "score_sound", "score_tract", "score_curves",
-                                           "talk_view", "open_talk_score", "compare_view", "compare_sound"):
+                                           "talk_view", "open_talk_score", "compare_view", "compare_sound", "export_wav"):
                         # off the event loop: a synthesis may hold VTL for a second
                         tasks.add(t := asyncio.create_task(compute_reply(msg)))
                         t.add_done_callback(tasks.discard)
@@ -492,7 +495,7 @@ def make_app(project: Project) -> web.Application:
     app.router.add_get("/api/project", get_project)
     for kind in ("op", "drag_end", "undo", "redo", "save", "open_score", "compute", "glottis_wave",
                  "score_sound", "score_tract", "score_curves", "open_talk", "open_talk_score", "talk_view",
-                 "open_compare", "compare_view", "compare_sound"):
+                 "open_compare", "compare_view", "compare_sound", "export_wav"):
         app.router.add_post(f"/api/{kind}", route(kind))
     app.router.add_post("/api/sustained", sustained)
 
