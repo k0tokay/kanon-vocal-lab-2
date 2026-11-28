@@ -6,7 +6,7 @@ import { articulation } from "./articulation";
 import { player, usePlayer } from "./player";
 import { client, useClient } from "./store";
 import { WorkspaceProvider, useWorkspace } from "./workspace";
-import { LAYERS } from "./workspaces";
+import { DEFAULT_WS, LAYERS, OLD_NAMES } from "./workspaces";
 import { AreaView, LayoutProvider, NodeView } from "./components/Areas";
 import { SaveDialog, refusalNote, suggestName } from "./components/SaveDialog";
 import { WavDialog, wavNote } from "./components/WavDialog";
@@ -15,12 +15,20 @@ import { playSentence, useTalk } from "./components/Speak";
 import { speakView } from "./speak";
 import { cmpPlayer, compareView, switchTo, togglePlay, useCompare } from "./compare";
 
-const READY = new Set(["tract", "glottis", "articulation", "speak", "compare"]); // workspaces with editors so far
+const READY = new Set(["glottis", "articulation", "gesture", "speak", "compare"]); // workspaces with editors so far
 
 // A detached area is this page with ?editor=<kind> (and the workspace).
 const query = new URLSearchParams(location.search);
 const DETACHED = query.get("editor");
-const WORKSPACE = query.get("ws") ?? "tract";
+// `?w=` names the workspace; `?ws=` is the address before the names of 2026-11-29
+// (its "tract" and "articulation" are now "articulation" and "gesture").
+const OLD = query.get("ws");
+const WORKSPACE = query.get("w") ?? (OLD ? OLD_NAMES[OLD] ?? OLD : DEFAULT_WS);
+if (OLD !== null && !query.get("w")) {  // write the address in the new form
+  query.delete("ws");
+  query.set("w", WORKSPACE);
+  history.replaceState(null, "", `${location.pathname}?${query}`);
+}
 
 // ---------------------------------------------------------------------------
 // Theme (remembered per browser; other windows follow through the storage event)
@@ -71,13 +79,13 @@ export function App() {
     return () => { c.errors.delete(f); };
   }, [c, t, show]);
 
-  const [ws, setWs] = useState(READY.has(WORKSPACE) ? WORKSPACE : "tract");
+  const [ws, setWs] = useState(READY.has(WORKSPACE) ? WORKSPACE : DEFAULT_WS);
   const go = (w: string) => {
     if (w === ws) return;
     if (!READY.has(w)) { show(t("note.not_yet", { what: t("ws." + w) })); return; }
     setWs(w);
     // the address names the workspace (no reload: the data and the selection stay)
-    history.replaceState(null, "", w === "tract" ? location.pathname : `?ws=${encodeURIComponent(w)}`);
+    history.replaceState(null, "", w === DEFAULT_WS ? location.pathname : `?w=${encodeURIComponent(w)}`);
   };
   useEffect(() => { if (!DETACHED && c.app) document.title = c.app; }, [c.app]);
   // "Open in Articulation" (from this window or a detached one) switches the workspace
@@ -144,7 +152,7 @@ function Layout({ workspace, t, onNote }: { workspace: string; t: T; onNote: (s:
     reset: () => setRoot(defaultLayout(workspace)),
     setEditor: (a: Leaf, editor: string) => setRoot((r) => setEditor(r, a.id, editor)),
     detach: (a: Leaf, rect: DOMRect) => {
-      const url = `${location.pathname}?ws=${encodeURIComponent(workspace)}&editor=${encodeURIComponent(a.editor)}`;
+      const url = `${location.pathname}?w=${encodeURIComponent(workspace)}&editor=${encodeURIComponent(a.editor)}`;
       const w = window.open(url, `area-${newId()}`,
         `popup,width=${Math.round(Math.max(rect.width, 320))},height=${Math.round(Math.max(rect.height, 240))}`);
       if (!w) { onNote(t("note.popup_blocked"), true); return; }
@@ -170,7 +178,7 @@ function Detached({ t, editor, onNote, note }: { t: T; editor: string; onNote: (
     detach: () => {},
     setEditor: (_: Leaf, e: string) => {
       setArea((a) => ({ ...a, editor: e }));
-      history.replaceState(null, "", `?ws=${encodeURIComponent(WORKSPACE)}&editor=${encodeURIComponent(e)}`);
+      history.replaceState(null, "", `?w=${encodeURIComponent(WORKSPACE)}&editor=${encodeURIComponent(e)}`);
     },
   };
   return (
@@ -200,7 +208,7 @@ function Commands({ t, onNote, workspace, bar = true }: {
   const sp = w.speaker ? c.project?.speakers[w.speaker] : undefined;
   // in the articulation workspace the document is the score, and ▶ plays it
   const score = useScore();
-  const art = workspace === "articulation";
+  const art = workspace === "gesture";
   // in the speak workspace it is the talk, and ▶ plays the chosen sentence
   const talk = useTalk();
   const spk = workspace === "speak";

@@ -20,7 +20,7 @@ import { GShapeList, GShapeParams, ModelList, StaticParams, WaveView, useGlottis
 export interface EditorKind {
   id: string;
   /** The standard workspace it belongs to ("ws.<group>" names it in the editor menu). */
-  group: "tract" | "glottis" | "articulation" | "speak" | "compare";
+  group: "tract" | "glottis" | "articulation" | "gesture" | "speak" | "compare";
   /** Smallest body size in px (the 32 px header comes on top). */
   min: { w: number; h: number };
   /** Text right of the editor name in the header (cut with … when narrow). */
@@ -40,7 +40,7 @@ const clip = (text: string) => <span className="mono clip" title={text}>{text}</
 export const EDITORS: EditorKind[] = [
   {
     id: "tract",
-    group: "tract",
+    group: "articulation",
     min: { w: 160, h: 120 },
     Info: () => {
       const w = useWorkspace();
@@ -53,7 +53,7 @@ export const EDITORS: EditorKind[] = [
   },
   {
     id: "area",
-    group: "tract",
+    group: "articulation",
     min: { w: 160, h: 96 },
     Info: ({ t }) => clip(`${t("ax.area")} × cm`),
     Body: ({ t }) => {
@@ -63,7 +63,7 @@ export const EDITORS: EditorKind[] = [
   },
   {
     id: "spectrum",
-    group: "tract",
+    group: "articulation",
     min: { w: 160, h: 96 },
     Info: () => {
       const w = useWorkspace();
@@ -76,7 +76,7 @@ export const EDITORS: EditorKind[] = [
   },
   {
     id: "shapes",
-    group: "tract",
+    group: "articulation",
     min: { w: 160, h: 72 },
     Info: () => {
       const w = useWorkspace();
@@ -103,7 +103,7 @@ export const EDITORS: EditorKind[] = [
   },
   {
     id: "params",
-    group: "tract",
+    group: "articulation",
     min: { w: 200, h: 96 },
     Info: () => {
       const w = useWorkspace();
@@ -183,28 +183,28 @@ export const EDITORS: EditorKind[] = [
   // -- the articulation workspace --------------------------------------------
   {
     id: "score",
-    group: "articulation",
+    group: "gesture",
     min: { w: 320, h: 160 },
     Info: ScoreInfo,
     Body: ({ t }) => <ScoreView t={t} onOpen={() => window.dispatchEvent(new Event("score-open"))} />,
   },
   {
     id: "gesture",
-    group: "articulation",
+    group: "gesture",
     min: { w: 240, h: 120 },
     Info: GestureInfo,
     Body: GestureEditor,
   },
   {
     id: "ptract",
-    group: "articulation",
+    group: "gesture",
     min: { w: 160, h: 120 },
     Info: PlayheadInfo,
     Body: TractAtPlayhead,
   },
   {
     id: "parea",
-    group: "articulation",
+    group: "gesture",
     min: { w: 160, h: 96 },
     Info: PlayheadInfo,
     Body: AreaAtPlayhead,

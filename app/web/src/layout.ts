@@ -27,7 +27,7 @@ export function defaultLayout(workspace: string): Node {
         split("column", [0.56, 0.44], [leaf("gwave"), split("row", [0.55, 0.45], [leaf("gmodels"), leaf("gshapes")])]),
         split("column", [0.45, 0.55], [leaf("gparams"), leaf("gstatic")]),
       ]);
-    case "articulation":
+    case "gesture":
       return split("row", [0.76, 0.24], [
         split("column", [0.73, 0.27], [leaf("score"), leaf("parea")]),
         split("column", [0.47, 0.53], [leaf("gesture"), leaf("ptract")]),
@@ -42,7 +42,7 @@ export function defaultLayout(workspace: string): Node {
         split("column", [0.62, 0.38], [leaf("cmptime"), leaf("cmpblind")]),
         split("column", [0.45, 0.55], [leaf("cmpmeasure"), leaf("cmpsettings")]),
       ]);
-    case "tract":
+    case "articulation":
     default:
       return split("row", [0.72, 0.28], [
         split("column", [0.68, 0.32], [leaf("tract"), split("row", [0.5, 0.5], [leaf("area"), leaf("spectrum")])]),
@@ -166,6 +166,22 @@ export function resize(root: Node, splitId: string, sizes: number[]): Node {
 
 const KEY = (workspace: string) => `ui.layout.${workspace}`;
 const VERSION = 1;
+
+/** Layouts kept under the names before 2026-11-29 move to the new names once
+ *  ("tract" -> "articulation", "articulation" -> "gesture"; the new "tract" starts
+ *  from its default). `ui.layout.names` = "2" marks it done. */
+function renameOnce() {
+  try {
+    if (localStorage.getItem("ui.layout.names") === "2") return;
+    const tract = localStorage.getItem(KEY("tract"));
+    const art = localStorage.getItem(KEY("articulation"));
+    if (art !== null) localStorage.setItem(KEY("gesture"), art); else localStorage.removeItem(KEY("gesture"));
+    if (tract !== null) localStorage.setItem(KEY("articulation"), tract); else localStorage.removeItem(KEY("articulation"));
+    localStorage.removeItem(KEY("tract"));
+    localStorage.setItem("ui.layout.names", "2");
+  } catch { /* storage unavailable */ }
+}
+renameOnce();
 
 function valid(n: unknown, editors: Set<string>): n is Node {
   const x = n as Node;

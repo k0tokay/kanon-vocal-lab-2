@@ -90,7 +90,7 @@ export async function playSentence(talk: string, sentence: string, start = 0, en
 export async function openInArticulation(talk: string, sentence: string) {
   await client.request<string>("open_talk_score", { talk, sentence });
   articulation.set({ time: 0, range: null, sel: null });
-  speakView.go("articulation");
+  speakView.go("gesture");
 }
 
 let dragCounter = 0;
