@@ -1,7 +1,7 @@
 #!/bin/bash
 # Start the server and the screen together; Ctrl+C stops both.
 #
-#   app/start.sh                       # Kanon v1.4.1 and JD2
+#   app/start.sh                       # noygmae-A (the default), Kanon v1.4.1 and JD2
 #   app/start.sh --speaker PATH ...    # other speakers (same options as app_core.server)
 #
 # Then open http://127.0.0.1:5173 (several windows stay in sync).
@@ -24,7 +24,8 @@ export APP_WEB_PORT=${APP_WEB_PORT:-5173}
 
 ARGS=("$@")
 if [ ${#ARGS[@]} -eq 0 ]; then
-  ARGS=(--speaker "fulkhisa-kanon-v1-4-1=$R/speakers/fulkhisa-kanon/fulkhisa-kanon-v1-4-1.speaker"
+  ARGS=(--speaker "noygmae-a-v1-0-0=$R/speakers/noygmae-a/noygmae-a-v1-0-0.speaker"
+        --speaker "fulkhisa-kanon-v1-4-1=$R/speakers/fulkhisa-kanon/fulkhisa-kanon-v1-4-1.speaker"
         --speaker "JD2=$R/speakers/JD2.speaker")
 fi
 

@@ -1,3 +1,4 @@
+import { LAYERS, layerOf } from "../workspaces";
 import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { EDITORS, editorKind, editorMin } from "../editors";
 import { Menu, type MenuItem } from "./Menu";
@@ -32,15 +33,22 @@ export function AreaView({ area, t, onNote }: { area: Leaf; t: T; onNote: (s: st
   const box = useRef<HTMLElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
 
-  // The editors grouped by the workspace they come from, this workspace's group first.
-  const groups = [...new Set(EDITORS.map((e) => e.group))];
-  groups.sort((a, b) => Number(b === L.workspace) - Number(a === L.workspace));
+  // The editors grouped by the workspace they come from, in the layers of the tabs:
+  // this workspace's layer first, this workspace's group first in it.
+  const here = layerOf(L.workspace);
+  const layers = [...LAYERS].sort((a, b) => Number(b.id === here) - Number(a.id === here));
   const items: MenuItem[] = [];
-  groups.forEach((g, i) => {
+  layers.forEach((l, i) => {
+    const groups = l.workspaces.filter((w) => EDITORS.some((e) => e.group === w));
+    groups.sort((a, b) => Number(b === L.workspace) - Number(a === L.workspace));
+    if (!groups.length) return;
     if (i > 0) items.push("sep");
-    items.push({ heading: t("ws." + g) });
-    for (const e of EDITORS.filter((x) => x.group === g))
-      items.push({ label: t("ed." + e.id), selected: e.id === area.editor, onClick: () => L.setEditor(area, e.id) });
+    items.push({ heading: t("layer." + l.id), layer: true });
+    for (const g of groups) {
+      items.push({ heading: t("ws." + g) });
+      for (const e of EDITORS.filter((x) => x.group === g))
+        items.push({ label: t("ed." + e.id), selected: e.id === area.editor, onClick: () => L.setEditor(area, e.id) });
+    }
   });
   if (L.root) {
     const root = L.root;

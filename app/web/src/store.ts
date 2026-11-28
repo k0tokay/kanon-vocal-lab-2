@@ -46,8 +46,42 @@ export interface Score {
   info: SequenceInfo[];
   modified: boolean;
   edited: { address: Address; saved: unknown }[];
+  /** [talk, sentence] when the score was opened from a sentence (its edits go back to it) */
+  link: [string, string] | null;
 }
-export interface Project { speakers: Record<string, Speaker>; scores: Record<string, Score>; history: HistoryState }
+export interface TalkSettings {
+  rules: string; f0: "learned" | "rule"; rate: number; mean: number | null; range: number;
+  devoice: "keep" | "drop"; palatal_i: boolean;
+}
+/** An articulation edit kept with a sentence, anchored to segments: [index, name, fraction]. */
+export interface Override { seq: string; segs: string[]; start: [number, string, number]; gestures: unknown[][] }
+/** A sentence's input: the text and the edits (differences from what is generated). */
+export interface Sentence {
+  id: string; text: string; speaker: string | null; settings: TalkSettings;
+  accent: { sig: string; phrases: [number, number][] } | null;
+  lengths: Record<string, number>; pitch: Record<string, number>; overrides: Override[];
+}
+/** Sentences to speak (`.talk.json`). */
+export interface Talk { path: string | null; order: string[]; sentences: Record<string, Sentence>; modified: boolean }
+/** A condition of a compare: a speaker file and generation settings. */
+export interface Condition {
+  id: string; speaker: string;
+  settings: { f0: "learned" | "rule"; rate: number; mean: number | null; range: number };
+}
+export interface RefSentence { id: string; group: "read" | "talk"; text: string }
+/** A blind round: the conditions of one sentence in a shuffled order, scored 1–5. */
+export interface Round {
+  id: string; sentence: string; order: string[]; scores: Record<string, number>;
+  comments: Record<string, string>; revealed: boolean; time: string;
+}
+/** Conditions heard side by side on a reference set (`.compare.json`). */
+export interface Compare {
+  path: string | null; sentences: RefSentence[]; conditions: Condition[]; rounds: Round[]; modified: boolean;
+}
+export interface Project {
+  speakers: Record<string, Speaker>; scores: Record<string, Score>; talks: Record<string, Talk>;
+  compares: Record<string, Compare>; history: HistoryState;
+}
 
 export type SaveResult = { ok: true; path: string } | { ok: false; reason: "protected" | "versioned" | "exists"; path: string };
 
@@ -112,7 +146,8 @@ class Client {
       let needFull = false;
       for (const c of msg.changes as Change[]) needFull = !this.apply(c) || needFull;
       if (needFull) { void this.refresh(); return; }
-    } else if (["speaker_saved", "speaker_opened", "score_saved", "score_opened"].includes(msg.type)) {
+    } else if (["speaker_saved", "speaker_opened", "score_saved", "score_opened", "talk_saved", "talk_opened",
+      "compare_saved", "compare_opened"].includes(msg.type)) {
       void this.refresh();
       return;
     }
@@ -122,6 +157,17 @@ class Client {
   private setProject(p: Project) {
     this.project = p;
     p.scores ??= {};
+    p.talks ??= {};
+    p.compares ??= {};
+    // a speaker's revision changes only when its values do (a reload after a save keeps them)
+    for (const [id, sp] of Object.entries(p.speakers)) {
+      const sig = JSON.stringify([sp.tract, sp.glottis]);
+      if (this.speakerSig.get(id) !== sig) {
+        this.speakerSig.set(id, sig);
+        this.speakerRev.set(id, (this.speakerRev.get(id) ?? 0) + 1);
+      }
+    }
+    for (const id of Object.keys(p.talks)) this.talkRev.set(id, (this.talkRev.get(id) ?? 0) + 1);
     this.edited.clear();
     for (const [sid, d] of [...Object.entries(p.speakers), ...Object.entries(p.scores)])
       for (const e of d.edited) this.edited.set(key(sid, e.address), e.saved);
@@ -131,11 +177,39 @@ class Client {
 
   /** A number that changes whenever the score `id` changes (for requests that depend on it). */
   scoreRev = new Map<string, number>();
+  /** The same for talks; and for each sentence ("talk\0sentence"). */
+  talkRev = new Map<string, number>();
+  sentenceRev = new Map<string, number>();
+  /** The same for speakers (an edit changes how a compare's condition sounds). */
+  speakerRev = new Map<string, number>();
+  private speakerSig = new Map<string, string>();
 
   async refresh() { this.setProject(await this.request("project")); }
 
   /** Apply one change in place. False if this kind of address needs a full reload. */
   private apply(c: Change): boolean {
+    const cmp = this.project?.compares[c.speaker];
+    if (cmp) {
+      const k = c.address[0];
+      if (k !== "sentences" && k !== "conditions" && k !== "rounds") return false;
+      (cmp as unknown as Record<string, unknown>)[k] = c.value;
+      cmp.modified = true;
+      return true;
+    }
+    const tk = this.project?.talks[c.speaker];
+    if (tk) {
+      const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
+      tk.modified = true;
+      if (c.address[0] === "order") tk.order = c.value as string[];
+      else if (c.address[0] === "sentence") {
+        const sid = c.address[1] as string;
+        if (c.value == null) delete tk.sentences[sid];
+        else tk.sentences[sid] = c.value as Sentence;
+        bump(this.sentenceRev, c.speaker + "\u0000" + sid);
+      } else return false;
+      bump(this.talkRev, c.speaker);
+      return true;
+    }
     const sc = this.project?.scores[c.speaker];
     if (sc) {
       const k = key(c.speaker, c.address);
@@ -149,6 +223,8 @@ class Client {
     }
     const sp = this.project?.speakers[c.speaker];
     if (!sp) return false;
+    this.speakerRev.set(c.speaker, (this.speakerRev.get(c.speaker) ?? 0) + 1);
+    this.speakerSig.delete(c.speaker); // changed in place: the next reload compares afresh
     const k = key(c.speaker, c.address);
     if (c.edited) this.edited.set(k, c.saved); else this.edited.delete(k);
     const [kind] = c.address;
@@ -213,13 +289,22 @@ class Client {
 
   /** Run an operation; errors are reported to `errors` listeners. */
   op(op: string, args: Record<string, unknown>, drag?: string) {
+    if (drag && !this.drags.has(drag)) { this.drags.add(drag); this.changed(); }
     return this.request("op", { op, args, ...(drag ? { drag } : {}) }).catch((e) => this.report(e));
   }
-  endDrag(drag: string) { return this.request("drag_end", { drag }).catch((e) => this.report(e)); }
+  endDrag(drag: string) {
+    return this.request("drag_end", { drag }).catch((e) => this.report(e))
+      .finally(() => { if (this.drags.delete(drag)) this.changed(); });
+  }
+  /** Drags of this window still going on (a slider, a boundary, a point): work that each
+   *  move would start again, such as a synthesis, waits for their end. */
+  drags = new Set<string>();
   undo() { return this.request("undo").catch((e) => this.report(e)); }
   redo() { return this.request("redo").catch((e) => this.report(e)); }
 
-  /** Save a speaker or the score `doc` (to its own file, or to `path`). Refusals come back as a result. */
+  sentenceVersion(talk: string, sentence: string) { return this.sentenceRev.get(talk + "\u0000" + sentence) ?? 0; }
+
+  /** Save a speaker, the score or a talk `doc` (to its own file, or to `path`). Refusals come back as a result. */
   save(doc: string, path?: string, overwrite = false) {
     return this.request<SaveResult>("save", { speaker: doc, ...(path ? { path } : {}), overwrite });
   }

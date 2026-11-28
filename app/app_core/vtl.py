@@ -384,6 +384,21 @@ class Backend:
                 raise RuntimeError(f"vtlGesturalScoreToAudio failed ({r})")
             return audio[:n.value].copy(), sr
 
+    def segments_to_score(self, speaker: Speaker, seg_text: str) -> str:
+        """A segment sequence (`.seg` text) turned into a gestural score by VTL's rules
+        (`vtlSegmentSequenceToGesturalScore`; `timing = ja` needs this repository's
+        backend). Returns the `.ges` text as VTL writes it."""
+        with self.lock:
+            self.use_all(speaker)
+            d = Path(self._tmp.name)
+            seg, ges = d / "talk.seg", d / "talk.ges"
+            seg.write_text(seg_text, encoding="utf-8")
+            r = self.L.vtlSegmentSequenceToGesturalScore(str(seg).encode(), str(ges).encode())
+            if r != 0:
+                raise RuntimeError(f"vtlSegmentSequenceToGesturalScore failed ({r})")
+            with open(ges, encoding="utf-8", newline="") as f:
+                return f.read()
+
     def score_tract_params(self, speaker: Speaker, score_text: str, rate: float = 200.0,
                            glottis: bool = False):
         """The vocal tract parameters of a gestural score at `rate` frames per second,
