@@ -1,8 +1,13 @@
 """The project: the data the server holds, its one undo history, and listeners.
 
-It holds documents of two kinds, each under an id: speakers (`.speaker`) and
-one gestural score (`.ges`). Both are edited through operations, share the one
-history, and are saved with the same rules. Tracks, clips and works come later.
+It holds documents of three kinds, each under an id: speakers (`.speaker`),
+one gestural score (`.ges`) and talks (`.talk.json`, sentences to speak). All
+are edited through operations, share the one history, and are saved with the
+same rules. Tracks, clips and works come later.
+
+A score opened from a talk's sentence ("open in articulation") is *linked* to
+it: an edit of the score is kept in the sentence as overrides (in the same undo
+step), and a change of the sentence makes the score again.
 """
 
 from __future__ import annotations
@@ -18,6 +23,8 @@ from typing import Any, Callable
 from . import operators  # noqa: F401  (registers the operations)
 from .names import APP_ID
 from .ops import OPERATORS, Change, Context, History, OpsNamespace, Step
+from . import speak
+from . import talk_ops  # noqa: F401  (registers the talk operations)
 from .score import Score
 from .speaker import STATUS_LEVELS, Speaker
 
@@ -69,6 +76,8 @@ class Project:
     def __init__(self):
         self.speakers: dict[str, Speaker] = {}
         self.scores: dict[str, Score] = {}  # one at a time for now
+        self.talks: dict[str, speak.Talk] = {}
+        self.links: dict[str, tuple[str, str]] = {}  # score id -> (talk id, sentence id)
         self.history = History()
         self.ops = OpsNamespace(self)
         self._listeners: list[Listener] = []
@@ -79,49 +88,164 @@ class Project:
 
     # -- documents ----------------------------------------------------------
 
-    def doc(self, doc_id: str) -> Speaker | Score:
-        """A speaker or a score by its id (ids are unique across both)."""
+    def doc(self, doc_id: str) -> Speaker | Score | speak.Talk:
+        """A speaker, a score or a talk by its id (ids are unique across all)."""
         if doc_id in self.speakers:
             return self.speakers[doc_id]
         if doc_id in self.scores:
             return self.scores[doc_id]
-        raise KeyError(f"no speaker or score {doc_id!r}")
+        if doc_id in self.talks:
+            return self.talks[doc_id]
+        raise KeyError(f"no speaker, score or talk {doc_id!r}")
+
+    def _taken(self, doc_id: str) -> bool:
+        return doc_id in self.speakers or doc_id in self.scores or doc_id in self.talks
 
     def _free_id(self, base: str) -> str:
         sid, k = base, 2
-        while sid in self.speakers or sid in self.scores:
+        while self._taken(sid):
             sid, k = f"{base}-{k}", k + 1
         return sid
+
+    def _add_doc(self, table: dict, doc_id: str, doc) -> None:
+        if self._taken(doc_id):
+            raise KeyError(f"id {doc_id!r} is already in use")
+        table[doc_id] = doc
+        self._unsaved_log[doc_id] = []
+        self._saved[doc_id] = {}
 
     def open_score(self, path: str | Path, score_id: str | None = None, *, discard: bool = False) -> str:
         """Load a `.ges` file in place of the open score. Opening is not an undoable
         operation; the history steps of the score it replaces are dropped. With
         unsaved changes in that score it is refused unless `discard`."""
         sc = Score.load(path)
-        for old in list(self.scores):
-            if self.is_modified(old) and not discard:
-                raise ValueError(f"the score {old!r} has unsaved changes")
-        for old in list(self.scores):
-            self._forget(old)
+        self._replace_score(discard)
         sid = score_id or self._free_id(Path(path).stem)
-        if sid in self.speakers or sid in self.scores:
+        if self._taken(sid):
             raise KeyError(f"id {sid!r} is already in use")
-        self.scores[sid] = sc
-        self._unsaved_log[sid] = []
-        self._saved[sid] = {}
+        self._add_doc(self.scores, sid, sc)
         self._emit({"type": "score_opened", "score": sid})
         return sid
 
+    def _replace_score(self, discard: bool) -> None:
+        """Close the open score before another opens (refused with unsaved changes;
+        a linked score has none of its own: they are in its sentence)."""
+        for old in list(self.scores):
+            if old not in self.links and self.is_modified(old) and not discard:
+                raise ValueError(f"the score {old!r} has unsaved changes")
+        self._commit_open()
+        for old in list(self.scores):
+            self._forget(old)
+
     def _forget(self, doc_id: str) -> None:
-        """Drop a document and every history step that changed it."""
+        """Drop a document and every history step that changed it. The steps of a
+        linked score keep what they did to its sentence."""
         self.scores.pop(doc_id, None)
+        linked = self.links.pop(doc_id, None) is not None
         self._unsaved_log.pop(doc_id, None)
         self._saved.pop(doc_id, None)
         h = self.history
         if h.open is not None and doc_id in h.open.speakers:
             h.open = None
-        h.done = [s for s in h.done if doc_id not in s.speakers]
-        h.undone = [s for s in h.undone if doc_id not in s.speakers]
+        if linked:
+            for steps in (h.done, h.undone):
+                for st in steps:
+                    st.changes = [c for c in st.changes if c.speaker != doc_id]
+        h.done = [s for s in h.done if doc_id not in s.speakers and s.changes]
+        h.undone = [s for s in h.undone if doc_id not in s.speakers and s.changes]
+
+    # -- talks ----------------------------------------------------------------
+
+    def open_talk(self, path: str | Path, talk_id: str | None = None) -> str:
+        """Load a `.talk.json`. Opening is not an undoable operation."""
+        tk = speak.Talk.load(path)
+        tid = talk_id or self._free_id(Path(path).name.removesuffix(".talk.json"))
+        self._add_doc(self.talks, tid, tk)
+        self._emit({"type": "talk_opened", "talk": tid})
+        return tid
+
+    def new_talk(self, text: str = "", talk_id: str | None = None) -> str:
+        """An untitled talk with one sentence (it gets a file at its first save)."""
+        tk = speak.Talk()
+        sid = tk.free_id()
+        tk.sentences[sid] = speak.new_sentence(sid, text)
+        tk.order = [sid]
+        tid = talk_id or self._free_id("talk")
+        self._add_doc(self.talks, tid, tk)
+        self._emit({"type": "talk_opened", "talk": tid})
+        return tid
+
+    def sentence_speaker(self, sentence: dict) -> Speaker:
+        sid = sentence.get("speaker")
+        if sid in self.speakers:
+            return self.speakers[sid]
+        if not self.speakers:
+            raise KeyError("no speaker is open")
+        return next(iter(self.speakers.values()))
+
+    def sentence(self, talk_id: str, sentence_id: str) -> dict:
+        tk = self.talks[talk_id]
+        if sentence_id not in tk.sentences:
+            raise KeyError(f"no sentence {sentence_id!r}")
+        return tk.sentences[sentence_id]
+
+    def talk_score(self, talk_id: str, sentence_id: str):
+        """(score text, generated, applied, detached) of a sentence."""
+        s = self.sentence(talk_id, sentence_id)
+        return speak.GENERATOR.final(s, self.sentence_speaker(s))
+
+    def open_talk_score(self, talk_id: str, sentence_id: str, *, discard: bool = False) -> str:
+        """Open the score of a sentence in place of the open score, linked to it."""
+        text, _, _, _ = self.talk_score(talk_id, sentence_id)
+        sc = Score(speak.xmltree.parse(text))
+        self._replace_score(discard)
+        sid = self._free_id(f"{talk_id}-{sentence_id}")
+        self._add_doc(self.scores, sid, sc)
+        self.links[sid] = (talk_id, sentence_id)
+        self._emit({"type": "score_opened", "score": sid})
+        return sid
+
+    def _linked_score(self, talk_id: str, sentence_id: str) -> str | None:
+        return next((k for k, v in self.links.items() if v == (talk_id, sentence_id)), None)
+
+    def _sync_links(self, changes: list[Change], record: Callable[[Change], None] | None) -> list[Change]:
+        """Keep linked scores and their sentences together after `changes`:
+
+        - the score changed (and not its sentence): its edits become the sentence's
+          overrides (recorded with `record`, so they are in the same undo step);
+        - the sentence changed (and not the score): the score is made again. This is
+          not recorded: undo and redo bring the sentence back and the score follows.
+
+        Returns the changes it made."""
+        out: list[Change] = []
+        touched = {c.speaker for c in changes}
+        sentences = {(c.speaker, c.address[1]) for c in changes
+                     if c.speaker in self.talks and c.address[0] == "sentence"}
+        for sc_id, (tid, sid) in list(self.links.items()):
+            sc = self.scores.get(sc_id)
+            tk = self.talks.get(tid)
+            if sc is None or tk is None or sid not in tk.sentences:
+                continue
+            s = tk.sentences[sid]
+            if sc_id in touched and (tid, sid) not in sentences:
+                g = speak.GENERATOR.generate(s, self.sentence_speaker(s))
+                segs = g.inter.segments
+                kept = [ov for ov in s.get("overrides") or [] if not speak.mappable(ov, segs)]
+                new = dict(s, overrides=speak.derive(g.base, sc.sequences, segs) + kept)
+                if new["overrides"] != s.get("overrides"):
+                    old = tk.get(("sentence", sid))
+                    c = Change(tid, ("sentence", sid), old, tk.set(("sentence", sid), new))
+                    if record:
+                        record(c)
+                    out.append(c)
+            elif (tid, sid) in sentences and sc_id not in touched:
+                text, _, _, _ = self.talk_score(tid, sid)
+                fresh = Score(speak.xmltree.parse(text))
+                for t, gs in fresh.sequences.items():
+                    if gs != sc.sequences[t]:
+                        old = sc.sequences[t]
+                        out.append(Change(sc_id, ("sequence", t), old, sc.set(("sequence", t), gs)))
+        return out
 
     # -- speakers -----------------------------------------------------------
 
@@ -130,11 +254,9 @@ class Project:
         sp = Speaker.load(path)
         sp.status = read_status(Path(path))
         sid = speaker_id or Path(path).stem
-        if sid in self.speakers or sid in self.scores:
+        if self._taken(sid):
             raise KeyError(f"speaker id {sid!r} is already in use")
-        self.speakers[sid] = sp
-        self._unsaved_log[sid] = []
-        self._saved[sid] = {}
+        self._add_doc(self.speakers, sid, sp)
         self._emit({"type": "speaker_opened", "speaker": sid})
         return sid
 
@@ -172,7 +294,8 @@ class Project:
         mp.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         self._unsaved_log[speaker_id] = []
         self._saved[speaker_id] = {}
-        self._emit({"type": "speaker_saved" if isinstance(sp, Speaker) else "score_saved",
+        kind = "speaker" if isinstance(sp, Speaker) else "score" if isinstance(sp, Score) else "talk"
+        self._emit({"type": f"{kind}_saved",
                     "speaker": speaker_id, "path": str(out)})
         return out
 
@@ -184,9 +307,10 @@ class Project:
 
     def resolve_path(self, speaker_id: str, path: str | Path | None) -> Path:
         """The file a save writes: relative paths are taken from the speaker's
-        folder, `~` is expanded and `.speaker` (`.ges` for a score) is added when missing."""
+        folder, `~` is expanded and `.speaker` (`.ges` for a score, `.talk.json` for
+        a talk) is added when missing."""
         sp = self.doc(speaker_id)
-        suffix = ".speaker" if isinstance(sp, Speaker) else ".ges"
+        suffix = ".speaker" if isinstance(sp, Speaker) else ".ges" if isinstance(sp, Score) else ".talk.json"
         if path is None or str(path).strip() == "":
             if sp.path is None:
                 raise ValueError("no path to save to")
@@ -194,8 +318,8 @@ class Project:
         p = Path(str(path).strip()).expanduser()
         if not p.is_absolute():
             p = (Path(sp.path).parent if sp.path else Path.cwd()) / p
-        if p.suffix != suffix:
-            p = p.with_name(p.name + suffix)
+        if not p.name.endswith(suffix):
+            p = p.with_name(p.name.removesuffix(".talk") + suffix if suffix == ".talk.json" else p.name + suffix)
         return p
 
     # -- listeners ------------------------------------------------------------
@@ -261,8 +385,13 @@ class Project:
             if not step.changes and not step.calls:
                 h.open = None
             raise
+        try:
+            synced = self._sync_links(mine, mine.append)
+        except Exception:  # noqa: BLE001  (a sentence that does not generate: leave it)
+            synced = []
         for c in mine:
             step.add(Change(c.speaker, c.address, c.old, c.new))
+        mine += [c for c in synced if c not in mine]
         step.calls.append({"op": name, "args": args})
         if step.key is None:
             self._commit_open()
@@ -323,8 +452,9 @@ class Project:
             self.doc(c.speaker).set(c.address, c.old)
         h.undone.append(step)
         self._log(step, "undo")
-        self._emit({"type": "changed", "source": "undo", "label": step.label,
-                    "changes": self._changes_json(list(reversed(step.changes)), use_old=True)})
+        changes = self._changes_json(list(reversed(step.changes)), use_old=True)
+        changes += self._changes_json(self._resync(step.changes))
+        self._emit({"type": "changed", "source": "undo", "label": step.label, "changes": changes})
         return True
 
     def redo(self) -> bool:
@@ -337,9 +467,18 @@ class Project:
             self.doc(c.speaker).set(c.address, c.new)
         h.done.append(step)
         self._log(step, "redo")
-        self._emit({"type": "changed", "source": "redo", "label": step.label,
-                    "changes": self._changes_json(step.changes)})
+        changes = self._changes_json(step.changes) + self._changes_json(self._resync(step.changes))
+        self._emit({"type": "changed", "source": "redo", "label": step.label, "changes": changes})
         return True
+
+    def _resync(self, changes: list[Change]) -> list[Change]:
+        """After undo or redo: a linked score follows its sentence (never the other way)."""
+        if not any(c.speaker in self.talks for c in changes):
+            return []
+        try:
+            return [c for c in self._sync_links(changes, None) if c.speaker in self.scores]
+        except Exception:  # noqa: BLE001
+            return []
 
     # -- for the screen -----------------------------------------------------------
 
@@ -352,7 +491,11 @@ class Project:
             "scores": {sid: sc.to_json() | {
                 "modified": self.is_modified(sid),
                 "edited": [{"address": list(a), "saved": v} for a, v in self.edited(sid).items()],
+                "link": list(self.links[sid]) if sid in self.links else None,
             } for sid, sc in self.scores.items()},
+            "talks": {tid: tk.to_json() | {
+                "modified": self.is_modified(tid),
+            } for tid, tk in self.talks.items()},
             "history": self.history.state(),
             "operations": {n: {"label": o.label, "doc": o.doc} for n, o in OPERATORS.items()},
         }
