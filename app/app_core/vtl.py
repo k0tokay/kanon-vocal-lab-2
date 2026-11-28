@@ -18,7 +18,10 @@ What it computes from a vector of vocal tract parameters:
   call that gives the glottis signals);
 - `score_audio`: a gestural score synthesized (`vtlGesturalScoreToAudio`);
 - `score_tract_params`: the vocal tract parameters of a gestural score frame by
-  frame (`vtlGesturalScoreToTractParams`, added to this fork's API).
+  frame (`vtlGesturalScoreToTractParams`, added to this fork's API);
+- `anatomy_params`, `anatomy_for`: the 13 anatomy parameters of VTL's GUI
+  (`AnatomyParams`) and the anatomy they give (`vtlGetAnatomyParams`,
+  `vtlAnatomyXmlForParams`, added to this fork's API).
 
 The library is found through `VTL_LIB`, else `build-mac/gui/libVocalTractLabApi.dylib`
 of this checkout.
@@ -105,6 +108,10 @@ class Backend:
         self.has_tract_params = hasattr(L, "vtlGesturalScoreToTractParams")
         if self.has_tract_params:
             L.vtlGesturalScoreToTractParams.argtypes = [ct.c_char_p, ct.c_double, _D, _D, ct.c_int, _I]
+        self.has_anatomy = hasattr(L, "vtlAnatomyXmlForParams")
+        if self.has_anatomy:
+            L.vtlGetAnatomyParams.argtypes = [ct.c_char_p, ct.c_char_p, _D, _D, _D]
+            L.vtlAnatomyXmlForParams.argtypes = [ct.c_char_p, _D, ct.c_char_p, ct.c_int]
         self.L = L
         self.lock = threading.RLock()
         self._key: str | None = None
@@ -163,6 +170,38 @@ class Backend:
     def invalidate(self) -> None:
         with self.lock:
             self._key = None
+
+    # -- anatomy parameters ---------------------------------------------------
+    # These use a vocal tract of the library's own: the loaded speaker stays.
+
+    def _anatomy_file(self, speaker: Speaker) -> bytes:
+        if not self.has_anatomy:
+            raise RuntimeError(f"{self.lib_path} has no vtlAnatomyXmlForParams: rebuild build-mac/gui")
+        f = Path(self._tmp.name) / "anatomy.speaker"
+        f.write_text(speaker.text(), encoding="utf-8", newline="")
+        return str(f).encode()
+
+    def anatomy_params(self, speaker: Speaker) -> dict:
+        """The 13 anatomy parameters of VTL's GUI for this speaker, with their ranges."""
+        with self.lock:
+            f = self._anatomy_file(speaker)
+            n = self.L.vtlNumAnatomyParams()
+            names = ct.create_string_buffer(32 * n)
+            v, lo, hi = _arr(n), _arr(n), _arr(n)
+            if self.L.vtlGetAnatomyParams(f, names, _p(v), _p(lo), _p(hi)) != 0:
+                raise RuntimeError("vtlGetAnatomyParams failed")
+            return {"names": names.value.decode().split(), "values": v, "min": lo, "max": hi}
+
+    def anatomy_for(self, speaker: Speaker, values) -> tuple[str, np.ndarray]:
+        """The <anatomy> element VTL builds from the parameters (its reference speaker
+        stretched to them), and the parameters as VTL clipped them."""
+        with self.lock:
+            f = self._anatomy_file(speaker)
+            v = np.array(values, dtype=np.float64)
+            buf = ct.create_string_buffer(1 << 17)
+            if self.L.vtlAnatomyXmlForParams(f, _p(v), buf, len(buf)) != 0:
+                raise RuntimeError("vtlAnatomyXmlForParams failed")
+            return buf.value.decode(), v
 
     # -- queries --------------------------------------------------------------
 

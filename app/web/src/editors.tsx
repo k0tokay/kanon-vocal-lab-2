@@ -15,6 +15,7 @@ import {
   Blind, BlindInfo, CondList, CondListInfo, CondSettings, CondSettingsInfo, Measure, MeasureInfo, SentList, SentListInfo,
   TimeLine, TimeLineInfo,
 } from "./components/Compare";
+import { AnatomyEditor, AnatomyInfo } from "./components/Anatomy";
 import { GShapeList, GShapeParams, ModelList, StaticParams, WaveView, useGlottisWave } from "./components/Glottis";
 
 export interface EditorKind {
@@ -38,6 +39,9 @@ function Empty({ t }: { t: T }) {
 const clip = (text: string) => <span className="mono clip" title={text}>{text}</span>;
 
 export const EDITORS: EditorKind[] = [
+  // -- the vocal tract workspace (the speaker's anatomy) ---------------------
+  { id: "anatomy", group: "tract", min: { w: 240, h: 96 }, Info: AnatomyInfo, Body: AnatomyEditor },
+  // -- the articulation workspace (the tract shapes) -------------------------
   {
     id: "tract",
     group: "articulation",

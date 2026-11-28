@@ -15,7 +15,7 @@ import { playSentence, useTalk } from "./components/Speak";
 import { speakView } from "./speak";
 import { cmpPlayer, compareView, switchTo, togglePlay, useCompare } from "./compare";
 
-const READY = new Set(["glottis", "articulation", "gesture", "speak", "compare"]); // workspaces with editors so far
+const READY = new Set(["tract", "glottis", "articulation", "gesture", "speak", "compare"]); // workspaces with editors so far
 
 // A detached area is this page with ?editor=<kind> (and the workspace).
 const query = new URLSearchParams(location.search);

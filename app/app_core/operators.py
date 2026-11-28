@@ -7,7 +7,8 @@
 - `tract.add_shape`, `.duplicate_shape`, `.rename_shape`, `.delete_shape`, and the
   same for `glottis.`: whole shapes;
 - `status.set`: the status mark of a shape or glottis model;
-- `gesture.*`: the gestures of a gestural score (see the section at the end).
+- `gesture.*`: the gestures of a gestural score (see the section at the end);
+- `anatomy.set_params`: the 13 anatomy parameters of VTL's GUI (module `anatomy`).
 
 Values are clamped to the parameter's range in the speaker file, as VTL does.
 """
@@ -403,3 +404,5 @@ def gesture_add(ctx: Context, score: str, sequence: str, time: float, duration: 
     ctx.set(score, ("sequence", sequence), gs)
     return i + (1 if left >= MIN_DURATION else 0)
 
+
+from . import anatomy  # noqa: E402,F401  (registers anatomy.set_params)

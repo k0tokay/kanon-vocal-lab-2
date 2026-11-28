@@ -13,8 +13,11 @@ export interface Computed {
   contours?: Record<string, [number, number][]>;
 }
 
-export function useComputed(speaker: string | null, params: number[] | null, what: string[], fmax = 5000) {
-  return useLatest<Computed>("compute", speaker && params ? { speaker, params, what, fmax, n: 2048 } : null);
+/** `extra` goes with the request: {anatomy: revision} so that an anatomy edit asks again,
+ *  or {anatomy: "saved"} for the anatomy as last saved. */
+export function useComputed(speaker: string | null, params: number[] | null, what: string[], fmax = 5000,
+  extra: Record<string, unknown> = {}) {
+  return useLatest<Computed>("compute", speaker && params ? { speaker, params, what, fmax, n: 2048, ...extra } : null);
 }
 
 /** The answer to the latest `payload` for a request `kind`, computed on the server.

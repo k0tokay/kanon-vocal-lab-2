@@ -23,11 +23,12 @@ app/start.sh
 | [app_core/speaker.py](app_core/speaker.py) | `.speaker` を木として読む(解剖，声道の形状，声門モデル4種と選択，静的パラメタと形状)．値は番地(タプル)で読み書きする |
 | [app_core/score.py](app_core/score.py) | 発話動作(`.ges`)を木として読む．変えていない系列はバイト単位でそのまま，変えた系列は VTL と同じ書式で書く．番地は `("sequence", 種類)` で，値はジェスチャ(値，傾き，長さ，時定数，中立)の並び |
 | [app_core/ops.py](app_core/ops.py) | 操作の仕組み：登録，変更の記録，履歴の1歩 |
-| [app_core/operators.py](app_core/operators.py) | 操作そのもの(`tract.set_param`，`glottis.set_param`，`glottis.set_static`，`glottis.select_model`，形状の `add_shape`・`duplicate_shape`・`rename_shape`・`delete_shape`(`tract.` と `glottis.`)，`status.set`，発話動作の `gesture.set`・`gesture.set_boundary`・`gesture.split`・`gesture.delete`・`gesture.add`) |
+| [app_core/operators.py](app_core/operators.py) | 操作そのもの(`tract.set_param`，`glottis.set_param`，`glottis.set_static`，`glottis.select_model`，形状の `add_shape`・`duplicate_shape`・`rename_shape`・`delete_shape`(`tract.` と `glottis.`)，`status.set`，解剖の `anatomy.set_params`(`anatomy.py`)，発話動作の `gesture.set`・`gesture.set_boundary`・`gesture.split`・`gesture.delete`・`gesture.add`) |
 | [app_core/speak.py](app_core/speak.py) | 日本語の文 → モーラとアクセント句 → VTL の分節 → 発話動作．`experiments/japanese-accent` の `accent.py`・`accent_f0.py` を移したもの(規則 v1.1.4，`timing = ja`，学習した F0)．入力・中間・スコア・上書きの4層，文の並び(`.talk.json`) |
 | [app_core/talk_ops.py](app_core/talk_ops.py) | 文の操作(`talk.add_sentence`・`delete_sentence`・`move_sentence`・`set_text`・`set_accent`・`toggle_cut`・`set_boundary`・`set_pitch`・`set_setting`・`set_speaker`・`reset`・`drop_override`) |
 | [app_core/compare.py](app_core/compare.py) | 比べる：`.compare.json`(基準の文の組，条件，盲検の回)，ファイルで指す話者，F0・話速・フォルマントの測定 |
 | [app_core/compare_ops.py](app_core/compare_ops.py) | 比べる操作(`compare.add_condition`・`delete_condition`・`set_condition`・`add_sentence`・`delete_sentence`・`set_sentence_text`・`start_round`・`score`・`comment`・`reveal`・`delete_round`) |
+| [app_core/anatomy.py](app_core/anatomy.py) | 解剖のパラメタ13項目(VTL の `AnatomyParams`)：読む，操作 `anatomy.set_params`(差の分だけ動かす)，保存した解剖の話者 |
 | [app_core/project.py](app_core/project.py) | プロジェクト：話者，履歴(1本)，元に戻す・やり直す，通知，保存と `.meta.json` |
 | [app_core/vtl.py](app_core/vtl.py) | VTL を呼ぶ層：面積関数，伝達関数，フォルマント，正中断面の輪郭 |
 | [app_core/export.py](app_core/export.py) | WAV の書き出し：文・すべての文・スコア，48 / 44.1 kHz 16-bit，正規化しない，守るパスと上書きの確認 |
@@ -108,6 +109,7 @@ API は話者をファイルからしか読めず，同時に1人しか持てな
 - `glottis_wave`：声門の信号．API で声門の信号を出すのは `vtlGesturalScoreToAudio` の misc ファイルだけなので，持続母音(声道の形状と声門の形状を名前で指し，F0 と肺圧は声門の形状の値)の発話動作を一時ファイルに書いて合成し，1サンプルごとの声門流と下・上の声門面積を読む．声門面積は下と上の狭い方(TBCM は後部の隙間を足す)．最後の数周期(終わりの 5 ms 前まで)と出力音，目標の F0 と声門流から測った F0 を返す．話者を毎回まるごと読み直す(編集した形状もそのまま効く)．0.3 秒で約 0.8 秒．
 - `score_audio`：発話動作の合成(`vtlGesturalScoreToAudio`)．
 - `score_tract_params`：発話動作の各時刻の声道(と声門)のパラメタ．C++ に足した API 関数 `vtlGesturalScoreToTractParams(ges, frameRate, tractParams, glottisParams, maxFrames, numFrames)` で，合成と同じ `GesturalScore::getParams` を `frameRate` ごとに呼ぶ(既定 200 Hz)．再生位置の声道・面積関数はこの列を時刻で補間して `tube` と `contours` に渡す．**この関数を使うので，main の checkout でも `build-mac/gui` のライブラリを作り直す必要がある．**
+- `anatomy_params`・`anatomy_for`：VTL の GUI の解剖パラメタ13項目と，その値から VTL が作る解剖(`<anatomy>` の XML)．C++ に足した API 関数 `vtlGetAnatomyParams(speaker, names, values, min, max)`・`vtlAnatomyXmlForParams(speaker, values, xml, size)`(`AnatomyParams::getFrom`・`setFor`)．API が読み込んでいる話者とは別の，ライブラリ内の声道で計算する(`setFor` のあとに `VocalTract` を消すと VTL が落ちるので，その声道は消さない)．**この関数も `build-mac/gui` のライブラリを作り直す必要がある．**
 - `contours`：正中断面の輪郭．既存の `vtlExportTractSvg` が書く SVG の折れ線 14 本を読み，cm(VTL の座標，唇が +x，上が +y)に戻す．名前は `CONTOUR_NAMES`．1回約 12 ms．backend に手は入れていない．速さが足りなければ，同じ折れ線を配列で返す API 関数を足せばよい．
 
 ## 画面(web/)
@@ -142,7 +144,7 @@ API は話者をファイルからしか読めず，同時に1人しか持てな
 - 未保存の値があるまま主の窓を閉じようとすると，ブラウザが確かめる(`beforeunload`)．
 - 再生：▶ か Space で，選んだ形状を約1秒の持続母音として鳴らす(■ か Space で止める)．編集した値のまま鳴る．音はサーバーで合成し(`POST /api/sustained` → WAV)，話者の解剖・声門と形状の値と長さのハッシュで最近 32 個を覚える．履歴には入らない．下の帯の時刻は再生位置．
 - 明暗と言語は右上で切り替え，ブラウザが覚える(`localStorage` の `ui.theme`，`ui.lang`)．文言はすべて `web/src/i18n/*.json` にある．言語を足すには，同じキーを持つ JSON(例：`kono.json`，`_name` は切り替えに出す名前，`_order` は並び順)を置くだけでよい．
-- 上のタブでワークスペースを切り替える(読み直さない．アドレスは `?w=glottis`)．タブは下の**二つの層**に分けて並べ，層の間に線と小さな名前(話者 / 作品)を置く．まだ無いタブ(声道・歌う)は押すと「まだ無い機能です」と出る．声道の図の操作点もまだ．
+- 上のタブでワークスペースを切り替える(読み直さない．アドレスは `?w=glottis`)．タブは下の**二つの層**に分けて並べ，層の間に線と小さな名前(話者 / 作品)を置く．まだ無いタブ(歌う)は押すと「まだ無い機能です」と出る．声道の図の操作点もまだ．
 
 ### 二つの層
 
@@ -153,6 +155,20 @@ API は話者をファイルからしか読めず，同時に1人しか持てな
 
 区画のエディタを切り替えるメニューも同じ層の順に並べる：今の層を上に，その中で今のワークスペースのグループを先に，層ごとに名前を見出しにする．
 - 窓の幅を狭めても文字は区画からはみ出さない．長い文字は「…」で切り，`title` で全文を出す．数値の列は幅を保ち，スライダが縮む．
+
+### 声道ワークスペース(解剖)
+
+区画：左に声道の図(`tract`．調音と同じエディタ)，右に解剖(`anatomy`)．
+
+- 解剖：VTL の GUI の13項目(唇と歯 / 口蓋 / 咽頭 / 喉頭)．値は VTL がファイルの解剖から読む(`getFrom`)．
+- 動かすと `anatomy.set_params`(ドラッグは1歩)．VTL の `setFor`(基準話者 = VTL 組み込みの成人男性を伸縮)で今の値と新しい値の解剖を作り，**その差だけ**ファイルの値を動かす：
+  - 関係しない値(例：咽頭を変えたときの口蓋の点)はバイト単位でそのまま．
+  - 読み直すと新しい値になる(`getFrom` はファイルの値の一次式)．
+  - `setFor` をそのまま当てると，嘉音・noygmae のように基準から作っていない話者はほぼすべての値が変わる．それを避けるため．
+- 形状の値は変えない(VTL の `adaptArticulation` は使わない)．パラメタの範囲(min/max/neutral)は動く．
+- 図：解剖を変えているあいだ，点線は同じ形状の保存した解剖での形．形状は調音ワークスペースで選んだもの(なければ a)．
+- 範囲は VTL の範囲．VTL の制約(咽頭 ≧ 口蓋の高さ + 臼歯2つ + 下顎の高さ)も効く．
+- スライダは，前の操作の返事が来てから最新の値を送る(解剖の操作は約 90 ms．全スライダ共通)．
 
 ### 声帯ワークスペース
 
@@ -241,7 +257,7 @@ API は話者をファイルからしか読めず，同時に1人しか持てな
 
 | 今 | 中身 | 前の名前 |
 |---|---|---|
-| 声道(`tract`) | 話者の解剖のパラメタ(**まだ無い**．調査とモックの段) | — |
+| 声道(`tract`) | 話者の解剖のパラメタ(13項目) | — |
 | 調音(`articulation`) | 声道の形状(母音・子音)の編集 | 声道(`tract`) |
 | ジェスチャ(`gesture`) | 発話動作(`.ges`)の編集 | 調音(`articulation`) |
 

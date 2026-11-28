@@ -27,6 +27,8 @@ export interface WorkspaceData {
   editedGShapes: Set<string>;
   /** glottis models with values that differ from the saved file */
   editedModels: Set<string>;
+  /** the anatomy differs from the saved file (the dotted outline shows the saved one) */
+  anatomyEdited: boolean;
 }
 
 const Ctx = createContext<WorkspaceData | null>(null);
@@ -97,9 +99,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return any ? out : null;
   }, [c.version, speaker, shape]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const cur = useComputed(speaker, params, ["tube", "formants", "spectrum", "contours"], FMAX);
-  const saved = useComputed(speaker, savedParams, ["tube", "spectrum", "contours"], FMAX);
   const edited = speaker ? c.editedAddresses(speaker) : [];
+  // VTL's results depend on the anatomy too: its revision is part of the request, and
+  // while it is edited the dotted outline is the shape with the anatomy as saved.
+  const anatomy = speaker ? c.anatomyRev.get(speaker) ?? 0 : 0;
+  const anatomyEdited = edited.some((a) => a[0] === "anatomy" || a[0] === "tract_param");
+  const cur = useComputed(speaker, params, ["tube", "formants", "spectrum", "contours"], FMAX, { anatomy });
+  const saved = useComputed(speaker, anatomyEdited ? savedParams ?? params : savedParams,
+    ["tube", "spectrum", "contours"], FMAX, anatomyEdited ? { anatomy: "saved", rev: anatomy } : {});
   // what an address is about, for the ● marks: status marks count like values
   const about = (a: (string | number)[]) => (a[0] === "status" ? a.slice(1) : a);
   const editedShapes = new Set(edited.map(about)
@@ -113,7 +120,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const value: WorkspaceData = {
     speakers, speaker, shapeNames, shape, editedShapes, cur, saved,
-    glottis, gshapeNames, gshape, editedGShapes, editedModels,
+    glottis, gshapeNames, gshape, editedGShapes, editedModels, anatomyEdited,
     setSpeaker: (s) => setSel({ speaker: s, shape: null, gshape: null }),
     setShape: (s) => setSel({ speaker, shape: s, gshape: sel.gshape ?? null }),
     setGShape: (g) => setSel({ speaker, shape: sel.shape, gshape: g }),

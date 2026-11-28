@@ -32,6 +32,7 @@
 #include "BodyCoverGlottis.h"
 
 #include "VocalTract.h"
+#include "AnatomyParams.h"
 #include "TdsModel.h"
 #include "GesturalScore.h"
 #include "XmlHelper.h"
@@ -40,6 +41,8 @@
 
 #include <iostream>
 #include <fstream>
+#include <sstream>
+#include <cstring>
 
 enum GlottisModel
 {
@@ -1836,3 +1839,73 @@ int vtlGesScoreChangeTimeConstants(const char* inputFileName, const char* output
 }
 
 // ****************************************************************************
+
+
+// ****************************************************************************
+// The anatomy parameters of VTL's GUI (see the header).
+// ****************************************************************************
+
+// A vocal tract of its own, never deleted: destroying a VocalTract after
+// AnatomyParams::setFor aborts inside VTL.
+static VocalTract *anatomyTract = NULL;
+
+static bool readAnatomyTract(const char *speakerFileName)
+{
+  if (anatomyTract == NULL) { anatomyTract = new VocalTract(); }
+  try
+  {
+    anatomyTract->readFromXml(speakerFileName);
+    anatomyTract->calculateAll();
+  }
+  catch (std::string st)
+  {
+    printf("Error reading the anatomy of %s: %s\n", speakerFileName, st.c_str());
+    return false;
+  }
+  return true;
+}
+
+int vtlNumAnatomyParams()
+{
+  return AnatomyParams::NUM_ANATOMY_PARAMS;
+}
+
+int vtlGetAnatomyParams(const char *speakerFileName, char *names,
+  double *values, double *paramMin, double *paramMax)
+{
+  if (!readAnatomyTract(speakerFileName)) { return 1; }
+  AnatomyParams a;
+  a.getFrom(anatomyTract);
+  if (names) { names[0] = '\0'; }
+  for (int i = 0; i < AnatomyParams::NUM_ANATOMY_PARAMS; i++)
+  {
+    if (names)
+    {
+      // "W1 minus incisor width": keep the first word.
+      std::string abbr = a.param[i].abbr.substr(0, a.param[i].abbr.find(' '));
+      if (i > 0) { strcat(names, " "); }
+      strcat(names, abbr.c_str());
+    }
+    if (values) { values[i] = a.param[i].x; }
+    if (paramMin) { paramMin[i] = a.param[i].min; }
+    if (paramMax) { paramMax[i] = a.param[i].max; }
+  }
+  return 0;
+}
+
+int vtlAnatomyXmlForParams(const char *speakerFileName, double *values,
+  char *xml, int size)
+{
+  if (!readAnatomyTract(speakerFileName)) { return 1; }
+  AnatomyParams a;
+  for (int i = 0; i < AnatomyParams::NUM_ANATOMY_PARAMS; i++) { a.param[i].x = values[i]; }
+  a.restrictParams();
+  for (int i = 0; i < AnatomyParams::NUM_ANATOMY_PARAMS; i++) { values[i] = a.param[i].x; }
+  a.setFor(anatomyTract);
+  std::ostringstream os;
+  anatomyTract->writeAnatomyXml(os, 0);
+  std::string s = os.str();
+  if ((int)s.size() + 1 > size) { return 2; }
+  memcpy(xml, s.c_str(), s.size() + 1);
+  return 0;
+}

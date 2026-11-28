@@ -55,7 +55,9 @@ export function ValueRow({ label, title, min, max, value, edited, op, args, wide
   // While dragging, show the pointer's value at once; the server's comes back a moment later.
   const [local, setLocal] = useState<number | null>(null);
   const [typing, setTyping] = useState<string | null>(null);
-  const drag = useRef<{ id: string; frame: number; latest: number } | null>(null);
+  // While dragging, at most one call is on its way: the next one goes when it is answered,
+  // with the latest value then (a slow operation, such as the anatomy, never queues up).
+  const drag = useRef<{ id: string; latest: number; sent: number | null; queued: boolean; chain: Promise<unknown> } | null>(null);
   const shown = local ?? value;
   const ranged = max > min;
 
@@ -64,16 +66,21 @@ export function ValueRow({ label, title, min, max, value, edited, op, args, wide
   const onDrag = (v: number) => {
     setLocal(v);
     let d = drag.current;
-    if (!d) d = drag.current = { id: `${op}/${label}/${++dragCounter}`, frame: 0, latest: v };
+    if (!d) d = drag.current = { id: `${op}/${label}/${++dragCounter}`, latest: v, sent: null, queued: false, chain: Promise.resolve() };
     d.latest = v;
-    if (!d.frame) d.frame = requestAnimationFrame(() => { d!.frame = 0; void send(d!.latest, d!.id); });
+    if (d.queued) return;
+    d.queued = true;
+    const dd = d;
+    d.chain = d.chain.then(() => { dd.queued = false; dd.sent = dd.latest; return send(dd.latest, dd.id); });
   };
   const onDragEnd = (v: number) => {
     const d = drag.current;
     drag.current = null;
     if (!d) return;
-    if (d.frame) cancelAnimationFrame(d.frame);
-    void send(v, d.id).then(() => client.endDrag(d.id)).finally(() => setLocal(null));
+    d.latest = v;
+    // the queued call (if any) takes v; send it only if no call has
+    void d.chain.then(() => (d.sent === v ? undefined : send(v, d.id)))
+      .then(() => client.endDrag(d.id)).finally(() => setLocal(null));
   };
   const commitTyping = () => {
     if (typing === null) return;

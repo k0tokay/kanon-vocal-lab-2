@@ -18,6 +18,8 @@ export interface GlottisModel {
 }
 export interface Speaker {
   path: string | null;
+  /** the <anatomy> element as a tree (not kept up to date in place: `anatomyRev` counts its changes) */
+  anatomy: unknown;
   tract: { params: TractParamInfo[]; shapes: Record<string, number[]> };
   glottis: { selected: string; models: GlottisModel[] };
   modified: boolean;
@@ -171,6 +173,13 @@ class Client {
         this.speakerRev.set(id, (this.speakerRev.get(id) ?? 0) + 1);
       }
     }
+    for (const [id, sp] of Object.entries(p.speakers)) {
+      const sig = JSON.stringify([sp.anatomy, sp.tract.params]);
+      if (this.anatomySig.get(id) !== sig) {
+        this.anatomySig.set(id, sig);
+        this.anatomyRev.set(id, (this.anatomyRev.get(id) ?? 0) + 1);
+      }
+    }
     for (const id of Object.keys(p.talks)) this.talkRev.set(id, (this.talkRev.get(id) ?? 0) + 1);
     this.edited.clear();
     for (const [sid, d] of [...Object.entries(p.speakers), ...Object.entries(p.scores)])
@@ -184,6 +193,10 @@ class Client {
   /** The same for talks; and for each sentence ("talk\0sentence"). */
   talkRev = new Map<string, number>();
   sentenceRev = new Map<string, number>();
+  /** The same for a speaker's anatomy (and the ranges of its parameters): VTL results
+   *  for a shape depend on it. */
+  anatomyRev = new Map<string, number>();
+  private anatomySig = new Map<string, string>();
   /** The same for speakers (an edit changes how a compare's condition sounds). */
   speakerRev = new Map<string, number>();
   private speakerSig = new Map<string, string>();
@@ -238,6 +251,18 @@ class Client {
       const values = sp.tract.shapes[shape as string];
       if (i < 0 || !values) return false;
       values[i] = c.value as number;
+      return true;
+    }
+    if (kind === "anatomy") {
+      this.anatomyRev.set(c.speaker, (this.anatomyRev.get(c.speaker) ?? 0) + 1);
+      return true;
+    }
+    if (kind === "tract_param") {
+      const [, name, field] = c.address;
+      const p = sp.tract.params.find((q) => q.name === name) as unknown as Record<string, number> | undefined;
+      if (!p || !(field as string in p)) return false;
+      p[field as string] = c.value as number;
+      this.anatomyRev.set(c.speaker, (this.anatomyRev.get(c.speaker) ?? 0) + 1);
       return true;
     }
     if (kind === "status") {

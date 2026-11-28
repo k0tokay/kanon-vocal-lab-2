@@ -59,7 +59,7 @@ import numpy as np
 from aiohttp import WSMsgType, web
 
 from .names import APP_NAME
-from . import speak
+from . import anatomy, speak
 from .project import Project, SaveRefused
 from .vtl import Backend, backend, glottis_vector, wav_bytes
 
@@ -68,7 +68,11 @@ PLAY_GAIN = 8.0  # VTL's output peaks near 0.1; one fixed gain keeps shapes comp
 
 
 def compute(project: Project, req: dict) -> dict:
+    """VTL's results for a parameter vector. `anatomy: "saved"` computes them with the
+    speaker's anatomy as last saved (the dotted outline while the anatomy is edited)."""
     sp = project.speakers[req["speaker"]]
+    if req.get("anatomy") == "saved":
+        sp = anatomy.saved_speaker(project, req["speaker"])
     params = req.get("params") or req["shape"]
     what = req.get("what") or COMPUTE_ALL
     b = backend()
@@ -137,6 +141,13 @@ def handle(project: Project, msg: dict):
         return compute(project, msg)
     if kind == "glottis_wave":
         return glottis_wave(project, msg)
+    if kind == "anatomy_params":
+        sid = msg["speaker"]
+        out = anatomy.params(project.speakers[sid])
+        out["groups"] = anatomy.GROUPS
+        out["saved"] = (anatomy.params(anatomy.saved_speaker(project, sid))["values"]
+                        if anatomy.anatomy_edited(project, sid) else None)
+        return out
     if kind == "score_sound":
         return SCORE.sound(project, msg)[1]
     if kind == "score_tract":

@@ -476,6 +476,35 @@ C_EXPORT int vtlTubeSequenceToAudio(const char* tubeSequenceFileName,
   const char* wavFileName, double* audio, int* numSamples);
 
 // ****************************************************************************
+// The 13 anatomy parameters of VTL's GUI (AnatomyParams: lip width, mandible
+// height, ..., oral-pharyngeal angle) of the vocal tract in a speaker file,
+// and the anatomy those parameters give (AnatomyParams::setFor: the reference
+// vocal tract, VTL's built-in adult male, stretched to them).
+//
+// These work on a vocal tract of their own: the API need not be initialized
+// and its loaded speaker is not changed.
+//
+// vtlGetAnatomyParams: the parameters of the speaker (getFrom), with their
+//   ranges. Any of the arrays may be NULL. names gets the abbreviations,
+//   separated by spaces (at least 16 * 13 bytes); NULL is allowed.
+// vtlAnatomyXmlForParams: the speaker's vocal tract rebuilt from the
+//   parameters values (clipped to their ranges and to VTL's pharynx limit;
+//   the clipped values are written back to values), written as the
+//   <anatomy> element of a speaker file into xml (size bytes).
+//
+// Function return value:
+// 0: success.
+// 1: The speaker file could not be read.
+// 2: xml is too small.
+// ****************************************************************************
+
+C_EXPORT int vtlNumAnatomyParams();
+C_EXPORT int vtlGetAnatomyParams(const char *speakerFileName, char *names,
+  double *values, double *paramMin, double *paramMax);
+C_EXPORT int vtlAnatomyXmlForParams(const char *speakerFileName, double *values,
+  char *xml, int size);
+
+// ****************************************************************************
 // These are several functions to globally change a parameter in a gestural 
 // score. The gestural score is read from the input file, manipulated with the
 // given parameter, and then written into the output file.

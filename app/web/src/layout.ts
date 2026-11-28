@@ -22,6 +22,8 @@ const split = (dir: Split["dir"], sizes: number[], children: Node[]): Split =>
 /** The initial layout of each workspace. */
 export function defaultLayout(workspace: string): Node {
   switch (workspace) {
+    case "tract":
+      return split("row", [0.6, 0.4], [leaf("tract"), leaf("anatomy")]);
     case "glottis":
       return split("row", [0.62, 0.38], [
         split("column", [0.56, 0.44], [leaf("gwave"), split("row", [0.55, 0.45], [leaf("gmodels"), leaf("gshapes")])]),
