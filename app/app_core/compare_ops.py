@@ -59,14 +59,7 @@ def delete_condition(ctx: Context, compare: str, condition: str) -> None:
 def _setting(key: str, value):
     if key not in cm.COND_SETTINGS:
         raise KeyError(f"no setting {key!r}")
-    if key == "f0":
-        if value not in ("learned", "rule"):
-            raise ValueError(f"F0 is 'learned' or 'rule', not {value!r}")
-        return value
-    if key == "mean" and value is None:
-        return None
-    lo, hi = speak.SETTING_RANGES[key]
-    return round(min(max(float(value), lo), hi), 4)
+    return speak.check_setting(key, value)
 
 
 @operator("compare.set_condition", "Set condition")

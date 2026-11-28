@@ -213,24 +213,7 @@ def set_setting(ctx: Context, talk: str, sentence: str, key: str, value) -> obje
     length edits with it."""
     s = _sentence(ctx, talk, sentence)
     st = dict(speak.settings_of(s))
-    if key not in speak.SETTINGS:
-        raise KeyError(f"no setting {key!r}")
-    if key == "f0":
-        if value not in ("learned", "rule"):
-            raise ValueError(f"F0 is 'learned' or 'rule', not {value!r}")
-    elif key == "devoice":
-        if value not in ("keep", "drop"):
-            raise ValueError(f"devoice is 'keep' or 'drop', not {value!r}")
-    elif key == "rules":
-        if value not in speak.RULES:
-            raise ValueError(f"no rules {value!r}")
-    elif key == "palatal_i":
-        value = bool(value)
-    elif key == "mean" and value is None:
-        pass
-    else:
-        lo, hi = speak.SETTING_RANGES[key]
-        value = round(_clamp(value, lo, hi), 4)
+    value = speak.check_setting(key, value)
     if key == "rate" and s.get("lengths"):
         f = float(st["rate"]) / float(value)
         s["lengths"] = {k: round(v * f, 6) for k, v in s["lengths"].items()}

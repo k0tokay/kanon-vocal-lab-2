@@ -37,7 +37,8 @@ class CompareTest(unittest.TestCase):
         self.assertEqual([c["id"] for c in self.cmp.conditions], ["A", "B"])
         self.assertEqual(Path(self.cmp.conditions[0]["speaker"]), self.kanon.resolve())
         self.assertEqual(self.cmp.conditions[0]["settings"],
-                         {"f0": "learned", "rate": 1.0, "mean": None, "range": 1.0})
+                         {"f0": "learned", "rate": 1.0, "mean": None, "range": 1.0,
+                          "pressure": "off", "pressure_ref": 220.0, "glottis": "none"})
         self.assertIn(self.c, self.p.to_json()["compares"])
 
     def test_conditions_are_operations(self):

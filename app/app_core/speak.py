@@ -39,7 +39,7 @@ from typing import Any
 
 import numpy as np
 
-from . import xmltree
+from . import glottis_control, xmltree
 from .score import SEQUENCES, Score, quantize, starts
 
 # ---------------------------------------------------------------------------
@@ -541,8 +541,31 @@ SETTINGS = {
     "range": 1.0,          # pitch range (x, around the mean)
     "devoice": "keep",     # "keep" | "drop"
     "palatal_i": False,
+    "pressure": "off",     # the lung pressure follows the F0: "off" | "f0" | "f0sq" (glottis_control)
+    "pressure_ref": 220.0, # Hz: the F0 where the pressure is the rules' own
+    "glottis": "none",     # a glottis control (glottis_control.CONTROLS)
 }
-SETTING_RANGES = {"rate": (0.5, 2.0), "mean": (100.0, 400.0), "range": (0.0, 2.5)}
+SETTING_RANGES = {"rate": (0.5, 2.0), "mean": (100.0, 400.0), "range": (0.0, 2.5), "pressure_ref": (80.0, 600.0)}
+
+
+def check_setting(key: str, value):
+    """A generation setting's value as stored (clamped to its range), or KeyError /
+    ValueError. Shared by the talk's and the compare's operations."""
+    from . import glottis_control
+    if key not in SETTINGS:
+        raise KeyError(f"no setting {key!r}")
+    choices = {"f0": ("learned", "rule"), "devoice": ("keep", "drop"), "rules": tuple(RULES),
+               "pressure": tuple(glottis_control.PRESSURE), "glottis": tuple(glottis_control.CONTROLS)}
+    if key in choices:
+        if value not in choices[key]:
+            raise ValueError(f"{key} is one of {choices[key]}, not {value!r}")
+        return value
+    if key == "palatal_i":
+        return bool(value)
+    if key == "mean" and value is None:
+        return None
+    lo, hi = SETTING_RANGES[key]
+    return round(min(max(float(value), lo), hi), 4)
 MIN_SEGMENT = 0.005
 
 
@@ -846,7 +869,11 @@ class Generator:
         for t, gs in patched.items():
             if gs != sc.sequences[t]:
                 sc.set(("sequence", t), gs)
-        g = Generated(inter, sc.text(), dict(sc.sequences))
+        text = sc.text()
+        controlled = glottis_control.apply(text, settings_of(sentence))
+        if controlled != text:  # the glottis control is part of the generated score
+            sc, text = Score(xmltree.parse(controlled)), controlled
+        g = Generated(inter, text, dict(sc.sequences))
         with self.lock:
             self.items[k] = g
             while len(self.items) > self.size:
