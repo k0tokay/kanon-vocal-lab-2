@@ -6,14 +6,15 @@ import { articulation } from "./articulation";
 import { player, usePlayer } from "./player";
 import { client, useClient } from "./store";
 import { WorkspaceProvider, useWorkspace } from "./workspace";
+import { LAYERS } from "./workspaces";
 import { AreaView, LayoutProvider, NodeView } from "./components/Areas";
 import { SaveDialog, refusalNote, suggestName } from "./components/SaveDialog";
+import { WavDialog, wavNote } from "./components/WavDialog";
 import { OpenScoreDialog, useScore } from "./components/Score";
 import { playSentence, useTalk } from "./components/Speak";
 import { speakView } from "./speak";
 import { cmpPlayer, compareView, switchTo, togglePlay, useCompare } from "./compare";
 
-const WORKSPACES = ["tract", "glottis", "articulation", "speak", "sing", "compare"];
 const READY = new Set(["tract", "glottis", "articulation", "speak", "compare"]); // workspaces with editors so far
 
 // A detached area is this page with ?editor=<kind> (and the workspace).
@@ -94,11 +95,16 @@ export function App() {
         <header className="top">
           <span className="app" title={c.app}>{c.app || " "}</span>
           <nav className="tabs">
-            {WORKSPACES.map((w) => (
-              <button key={w} className="tab" aria-selected={w === ws}
-                title={t("ws." + w)} onClick={() => go(w)}>
-                {t("ws." + w)}
-              </button>
+            {LAYERS.map((l) => (
+              <div key={l.id} className="tgroup" role="group" aria-label={t("layer." + l.id)}>
+                <span className="tlayer mono clip" title={t("layer." + l.id + ".title")}>{t("layer." + l.id)}</span>
+                {l.workspaces.map((w) => (
+                  <button key={w} className="tab" aria-selected={w === ws}
+                    title={t("ws." + w)} onClick={() => go(w)}>
+                    {t("ws." + w)}
+                  </button>
+                ))}
+              </div>
             ))}
           </nav>
           <div className="toggles">
@@ -190,6 +196,7 @@ function Commands({ t, onNote, workspace, bar = true }: {
   const p = usePlayer();
   const [dialog, setDialog] = useState<string | null>(null); // initial path of "save as"
   const [opening, setOpening] = useState(false);
+  const [wav, setWav] = useState<{ all: boolean } | null>(null); // "export WAV" (all: every sentence of the talk)
   const sp = w.speaker ? c.project?.speakers[w.speaker] : undefined;
   // in the articulation workspace the document is the score, and ▶ plays it
   const score = useScore();
@@ -286,6 +293,12 @@ function Commands({ t, onNote, workspace, bar = true }: {
     window.addEventListener("score-open", f);
     return () => window.removeEventListener("score-open", f);
   }, [bar]);
+  useEffect(() => {
+    if (!bar) return;
+    const f = (e: Event) => setWav({ all: !!(e as CustomEvent<{ all?: boolean }>).detail?.all });
+    window.addEventListener("wav-export", f);
+    return () => window.removeEventListener("wav-export", f);
+  }, [bar]);
 
   // Closing the main window with unsaved values asks first.
   useEffect(() => {
@@ -305,6 +318,19 @@ function Commands({ t, onNote, workspace, bar = true }: {
   const openView = opening && (
     <OpenScoreDialog t={t} onClose={() => setOpening(false)}
       onDone={() => { setOpening(false); articulation.set({ time: 0, range: null, sel: null }); }} />
+  );
+  // "Export WAV": the sentence (or all of them) in the speak workspace, the score in articulation
+  const stem = (docPath?.split(/[\\/]/).pop() ?? doc ?? "sound").replace(/(\.talk\.json|\.ges)$/, "");
+  const wavSource = spk && talk.tid && talk.sid ? { talk: talk.tid, sentence: talk.sid }
+    : art && score && w.speaker ? { score: score.id, speaker: w.speaker } : null;
+  const wavName = (all: boolean) => {
+    if (!spk || all) return stem + ".wav";
+    const i = talk.talk && talk.sid ? talk.talk.order.indexOf(talk.sid) + 1 : 1;
+    return `${stem}-${String(i).padStart(2, "0")}.wav`;
+  };
+  const wavView = wav && wavSource && (
+    <WavDialog t={t} source={wavSource} all={wav.all} initial={wavName} onClose={() => setWav(null)}
+      onDone={(files) => { setWav(null); onNote(wavNote(t, files)); }} />
   );
   if (!bar) return dialogView || null;
 
@@ -332,6 +358,8 @@ function Commands({ t, onNote, workspace, bar = true }: {
       <button className="tbtn" disabled={!doc} onClick={() => void save()} title={t("save")}>{t("save")}</button>
       <button className="tbtn long" disabled={!doc} onClick={saveAs} title={t("save_as")}>{t("save_as")}</button>
       {art && <button className="tbtn long" onClick={() => setOpening(true)} title={t("score.open_title")}>{t("score.open")}…</button>}
+      {(art || spk) && <button className="tbtn long" disabled={!wavSource} onClick={() => setWav({ all: false })}
+        title={t("wav.export_title")}>{t("wav.export")}</button>}
       <span className="grow" />
       {c.status !== "open" ? (
         <span className={"mono clip" + (c.status === "closed" ? " err" : "")}>
@@ -342,6 +370,7 @@ function Commands({ t, onNote, workspace, bar = true }: {
       )}
       {dialogView}
       {openView}
+      {wavView}
     </footer>
   );
 }

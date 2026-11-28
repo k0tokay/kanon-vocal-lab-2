@@ -129,7 +129,14 @@ function Empty({ t, text }: { t: T; text?: string }) {
 
 export function TalkListInfo({ t }: { t: T }) {
   const { talk } = useTalk();
-  return talk ? <span className="mono clip">{t("speak.n_sentences", { n: talk.order.length })}</span> : null;
+  if (!talk) return null;
+  return (
+    <>
+      <span className="mono clip">{t("speak.n_sentences", { n: talk.order.length })}</span>
+      <button className="tbtn mono" title={t("wav.all_title")}
+        onClick={() => window.dispatchEvent(new CustomEvent("wav-export", { detail: { all: true } }))}>{t("wav.all")}</button>
+    </>
+  );
 }
 
 export function TalkList({ t }: { t: T }) {

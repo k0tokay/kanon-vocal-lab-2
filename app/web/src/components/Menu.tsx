@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 export type MenuItem =
   | { label: string; onClick: () => void; selected?: boolean; disabled?: boolean }
-  | { heading: string }
+  | { heading: string; layer?: boolean }
   | "sep";
 
 export function Menu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
@@ -24,7 +24,7 @@ export function Menu({ x, y, items, onClose }: { x: number; y: number; items: Me
   return (
     <div className="menu" role="menu" ref={el} style={{ left: pos.x, top: pos.y }}>
       {items.map((it, i) => it === "sep" ? <div key={i} className="msep" />
-        : "heading" in it ? <div key={i} className="mhead mono clip" role="presentation">{it.heading}</div> : (
+        : "heading" in it ? <div key={i} className={"mhead mono clip" + (it.layer ? " mlayer" : "")} role="presentation">{it.heading}</div> : (
         <button key={i} role="menuitem" className={"row" + (it.selected ? " sel" : "")} title={it.label}
           disabled={it.disabled} onClick={() => { onClose(); it.onClick(); }}>
           <span className="name">{it.label}</span>

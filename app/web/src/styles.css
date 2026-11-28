@@ -61,7 +61,11 @@ option { background: var(--paper); color: var(--ink); }
 .top { display: flex; align-items: baseline; gap: var(--s4); padding: var(--s1) var(--s4); border-bottom: var(--rule-thick); min-width: 0; overflow: hidden; }
 /* when space runs out, the app name gives way long before the workspace tabs */
 .app { font-weight: 600; flex: 0 100 auto; }
-.tabs { display: flex; gap: var(--s1); flex: 1 1 auto; min-width: 0; }
+.tabs { display: flex; gap: var(--s4); flex: 1 1 auto; min-width: 0; }
+/* the two layers of workspaces (one speaker; several speakers): a rule between them and a small name */
+.tgroup { display: flex; align-items: baseline; gap: var(--s1); min-width: 0; flex: 0 1 auto; }
+.tgroup + .tgroup { border-left: var(--rule-thin); padding-left: var(--s4); }
+.tlayer { color: var(--ink-3); flex: 0 100 auto; padding-right: var(--s1); }
 .tab { padding: 0 var(--s2); border-bottom: 2px solid transparent; flex: 0 1 auto; }
 .tab:hover { background: var(--paper-2); }
 .tab[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--accent); }
@@ -181,6 +185,7 @@ svg.fill { position: absolute; inset: 0; display: block; width: 100%; height: 10
 .menu .msep { border-top: var(--rule-thin); margin: var(--s1) 0; }
 .menu { max-height: calc(100vh - 16px); overflow-y: auto; }
 .menu .mhead { display: block; height: 24px; line-height: 24px; padding: 0 var(--s3); font-size: var(--t-small); color: var(--ink-2); }
+.menu .mhead.mlayer { color: var(--ink-3); }
 
 /* modal dialog (principles §5: frame and hard offset shadow; the scrim is flat, no blur) */
 .scrim { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: var(--s4); background: var(--scrim); }
@@ -193,6 +198,9 @@ svg.fill { position: absolute; inset: 0; display: block; width: 100%; height: 10
 .dialog .msg { font-size: var(--t-small); line-height: var(--lh-small); overflow-wrap: anywhere; }
 .dialog .msg.err { color: var(--vermilion); }
 .dialog .actions { display: flex; justify-content: flex-end; gap: var(--s2); }
+.dialog .dialog-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--s3); }
+.dialog select { width: 100%; height: 32px; padding-left: var(--s2); font-size: var(--t-small); }
+.dialog .msg.pre { white-space: pre-line; }
 .tbtn.primary { border: var(--layer); }
 .tbtn.danger { color: var(--vermilion); border-color: var(--vermilion); }
 
