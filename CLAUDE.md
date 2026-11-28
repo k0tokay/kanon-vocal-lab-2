@@ -7,7 +7,8 @@ VocalTractLab 2.4, extended to build the voice of Fulkhisa Kanon (降久嘉音) 
 - **Surveys, reports and other notes that are not code** go in `local/YYYY-MM-DD/` (the date the work starts), for example `local/2026-11-26/GUI調査/`. `local/` is git-ignored.
 - `docs/` is git-ignored too. Never commit anything under `docs/`, and never quote it in commits or pull requests: the repository is public.
 - Experiments live in `experiments/<name>/` with a README (Japanese). Large outputs go in each experiment's ignored `out/` or `build/`.
-- Speakers live in `speakers/fulkhisa-kanon/fulkhisa-kanon-vX-Y-Z.speaker`. A new version gets an entry in `docs/話者の系譜.md` (local only).
+- Speakers live in `speakers/<character>/<character>-vX-Y-Z.speaker`: `fulkhisa-kanon` (降久嘉音, the goal) and `noygmae-*` (音声A, B, ...: characters for building stable control, e.g. `noygmae-a`). A new version gets an entry in `docs/話者の系譜.md` (local only).
+- The default speaker (`VTL_SPEAKER` in `build-mac/py.sh`) is `noygmae-a-v1-0-0` (Geometric glottis 2025). TBCM speakers are chosen explicitly.
 
 ## How work is run
 
