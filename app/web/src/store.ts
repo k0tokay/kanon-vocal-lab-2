@@ -250,9 +250,16 @@ class Client {
 
   /** Run an operation; errors are reported to `errors` listeners. */
   op(op: string, args: Record<string, unknown>, drag?: string) {
+    if (drag && !this.drags.has(drag)) { this.drags.add(drag); this.changed(); }
     return this.request("op", { op, args, ...(drag ? { drag } : {}) }).catch((e) => this.report(e));
   }
-  endDrag(drag: string) { return this.request("drag_end", { drag }).catch((e) => this.report(e)); }
+  endDrag(drag: string) {
+    return this.request("drag_end", { drag }).catch((e) => this.report(e))
+      .finally(() => { if (this.drags.delete(drag)) this.changed(); });
+  }
+  /** Drags of this window still going on (a slider, a boundary, a point): work that each
+   *  move would start again, such as a synthesis, waits for their end. */
+  drags = new Set<string>();
   undo() { return this.request("undo").catch((e) => this.report(e)); }
   redo() { return this.request("redo").catch((e) => this.report(e)); }
 

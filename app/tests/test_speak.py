@@ -288,6 +288,37 @@ class TalkOps(unittest.TestCase):
         self.op("talk.drop_override", sentence=self.s, index=ovs.index(next(o for o in ovs if o["seq"] == "lip-gestures")))
         self.assertEqual(len(self.sent()["overrides"]), 1)
 
+    def test_drag_makes_the_score_once(self):
+        """Dragging a pitch point or a phoneme edge with the sentence's score open: no
+        score is made while it moves, one when it ends."""
+        sc = self.p.open_talk_score(self.t, self.s)
+        b = backend()
+        calls = []
+        orig = b.segments_to_score
+        b.segments_to_score = lambda *a, **k: (calls.append(1), orig(*a, **k))[1]
+        try:
+            segs = speak.intermediate(self.sent()).segments
+            for name, args in (("talk.set_pitch", [{"mora": 4, "value": v} for v in (1.0, 2.0, 3.0, 4.0)]),
+                               ("talk.set_boundary", [{"index": 5, "time": segs[5].t0 + x}
+                                                      for x in (0.06, 0.07, 0.08, 0.09)])):
+                with self.subTest(op=name):
+                    calls.clear()
+                    before = self.p.scores[sc].sequences
+                    for a in args:
+                        self.p.call(name, {"talk": self.t, "sentence": self.s, **a}, drag=name)
+                    self.assertEqual(len(calls), 0)
+                    self.assertEqual(self.p.scores[sc].sequences, before)  # not made again yet
+                    self.p.end_drag(name)
+                    self.assertEqual(len(calls), 1)
+                    text, _, _, _ = self.p.talk_score(self.t, self.s)
+                    self.assertEqual(self.p.scores[sc].text(), Score(xmltree.parse(text)).text())
+        finally:
+            b.segments_to_score = orig
+        # undo follows: the score is the sentence's again
+        self.p.undo()
+        text, _, _, _ = self.p.talk_score(self.t, self.s)
+        self.assertEqual(self.p.scores[sc].sequences, Score(xmltree.parse(text)).sequences)
+
     def test_server_requests(self):
         v = handle(self.p, {"kind": "talk_view", "talk": self.t, "sentence": self.s})
         self.assertGreater(len(v["segments"]), 10)

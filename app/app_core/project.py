@@ -208,13 +208,15 @@ class Project:
     def _linked_score(self, talk_id: str, sentence_id: str) -> str | None:
         return next((k for k, v in self.links.items() if v == (talk_id, sentence_id)), None)
 
-    def _sync_links(self, changes: list[Change], record: Callable[[Change], None] | None) -> list[Change]:
+    def _sync_links(self, changes: list[Change], record: Callable[[Change], None] | None,
+                    regenerate: bool = True) -> list[Change]:
         """Keep linked scores and their sentences together after `changes`:
 
         - the score changed (and not its sentence): its edits become the sentence's
           overrides (recorded with `record`, so they are in the same undo step);
-        - the sentence changed (and not the score): the score is made again. This is
-          not recorded: undo and redo bring the sentence back and the score follows.
+        - the sentence changed (and not the score): the score is made again (unless not
+          `regenerate`: during a drag it is made once, at its end). This is not
+          recorded: undo and redo bring the sentence back and the score follows.
 
         Returns the changes it made."""
         out: list[Change] = []
@@ -238,7 +240,7 @@ class Project:
                     if record:
                         record(c)
                     out.append(c)
-            elif (tid, sid) in sentences and sc_id not in touched:
+            elif regenerate and (tid, sid) in sentences and sc_id not in touched:
                 text, _, _, _ = self.talk_score(tid, sid)
                 fresh = Score(speak.xmltree.parse(text))
                 for t, gs in fresh.sequences.items():
@@ -385,8 +387,11 @@ class Project:
             if not step.changes and not step.calls:
                 h.open = None
             raise
+        dragging = step.key == ("drag", drag) and drag is not None
         try:
-            synced = self._sync_links(mine, mine.append)
+            # while a drag goes on, a sentence's linked score is not made again at every
+            # move: once, when the drag ends (VTL makes a score in tens of ms)
+            synced = self._sync_links(mine, mine.append, regenerate=not dragging)
         except Exception:  # noqa: BLE001  (a sentence that does not generate: leave it)
             synced = []
         for c in mine:
@@ -403,8 +408,10 @@ class Project:
     def end_drag(self, drag: Any) -> None:
         h = self.history
         if h.open is not None and h.open.key == ("drag", drag):
+            step = h.open
             self._commit_open()
-            self._emit({"type": "history"})
+            changes = self._changes_json(self._resync(step.changes))
+            self._emit({"type": "changed", "source": "drag_end", "changes": changes} if changes else {"type": "history"})
 
     @contextlib.contextmanager
     def group(self, label: str):

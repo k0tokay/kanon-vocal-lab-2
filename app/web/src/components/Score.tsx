@@ -64,7 +64,13 @@ function useDeps() {
 
 /** The score synthesized (synthesized again after every edit, by the server, one at a time). */
 export function useScoreSound(): [SoundView | null, boolean] {
-  return useLatestFresh<SoundView>("score_sound", useDeps());
+  // during a drag the request stays the one from before it: one synthesis at its end
+  const want = useDeps();
+  const last = useRef<Record<string, unknown> | null>(null);
+  const dragging = client.drags.size > 0;
+  if (!dragging || !last.current || !want || last.current.score !== want.score) last.current = want;
+  const [r, fresh] = useLatestFresh<SoundView>("score_sound", last.current);
+  return [r, fresh && !dragging];
 }
 
 interface Curves { rate: number; count: number; f0?: number[]; pressure?: number[] }

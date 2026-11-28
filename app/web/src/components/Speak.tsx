@@ -63,11 +63,20 @@ export function useTalkView(): [TalkView | null, boolean] {
   return useLatestFresh<TalkView>("talk_view", deps(tid, sid));
 }
 
+/** The sound of the sentence. During a drag it is not asked for (each would be a synthesis):
+ *  the request stays the one from before the drag, and the new one goes once at its end. */
 function useSentenceSound(): [SoundView | null, boolean] {
   const { tid, sid } = useTalk();
   const [v] = useTalkView();
+  const sv = useSpeakView();
   useClient();
-  return useLatestFresh<SoundView>("score_sound", v && !v.error ? deps(tid, sid) : null);
+  const last = useRef<Record<string, unknown> | null>(null);
+  const want = v && !v.error ? deps(tid, sid) : null;
+  const same = last.current && want && last.current.talk === want.talk && last.current.sentence === want.sentence;
+  const dragging = sv.shared.dragging || client.drags.size > 0;
+  if (!dragging || !same) last.current = want;
+  const [r, fresh] = useLatestFresh<SoundView>("score_sound", last.current);
+  return [r, fresh && !dragging];
 }
 
 /** Play a sentence as it is now (from `start` to `end` when given). */
@@ -93,6 +102,7 @@ function startDrag(e: React.PointerEvent, what: string, onMove: (ev: PointerEven
   e.preventDefault();
   e.stopPropagation();
   const id = newDrag(what);
+  speakView.set({ dragging: true });
   let frame = 0, latest: Record<string, unknown> | null = null, sent = Promise.resolve<unknown>(null);
   const send = () => { frame = 0; if (latest) { const a = latest; sent = client.op(op, { ...base, ...a }, id); } };
   const move = (ev: PointerEvent) => {
@@ -103,7 +113,7 @@ function startDrag(e: React.PointerEvent, what: string, onMove: (ev: PointerEven
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
     if (frame) { cancelAnimationFrame(frame); send(); }
-    void sent.then(() => client.endDrag(id)).finally(() => onEnd?.());
+    void sent.then(() => client.endDrag(id)).finally(() => { speakView.set({ dragging: false }); onEnd?.(); });
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);

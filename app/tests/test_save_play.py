@@ -12,12 +12,12 @@ from pathlib import Path
 import numpy as np
 from aiohttp.test_utils import AioHTTPTestCase
 
-from app_core.project import Project, SaveRefused, meta_path
+from app_core.project import Project, SaveRefused, meta_path, save_refusal
 from app_core.server import make_app
 from app_core.speaker import Speaker
 from app_core.vtl import backend
 
-from .common import KANON, needs_vtl, read_text
+from .common import KANON, SPEAKERS, needs_vtl, read_text
 
 SET = {"speaker": "kanon", "shape": "a", "param": "TCX", "value": 0.5}
 
@@ -92,6 +92,21 @@ class Save(unittest.TestCase):
         out = p.save_speaker("kanon", "kanon-v9-9-10")  # a new version is fine
         self.assertTrue(out.exists())
         self.assertEqual(Speaker.load(out).path, out)
+
+    def test_noygmae_is_protected(self):
+        """The default speaker (speakers/noygmae-a/...-v1-0-0) is a released version too
+        (asked only: nothing is written)."""
+        f = SPEAKERS / "noygmae-a" / "noygmae-a-v1-0-0.speaker"
+        self.assertTrue(f.exists())
+        text = read_text(f)
+        self.assertEqual(save_refusal(f, f, overwrite=True), "versioned")
+        p = Project()
+        p.open_speaker(f, "noygmae-a")
+        p.call("tract.set_param", {**SET, "speaker": "noygmae-a"})
+        with self.assertRaises(SaveRefused) as e:
+            p.save_speaker("noygmae-a", overwrite=True)
+        self.assertEqual(e.exception.reason, "versioned")
+        self.assertEqual(read_text(f), text)  # untouched
 
     def test_another_existing_file_needs_overwrite(self):
         p, f = self.open_copy("work.speaker")

@@ -11,15 +11,17 @@ export interface SpeakShared {
   sel: number | null; // segment index
   time: number;
   range: [number, number] | null;
+  /** a drag of a sentence edit is going on: the sound waits for its end */
+  dragging: boolean;
 }
 
 const CHANNEL = "ui.speak";
 
 function load(): SpeakShared {
-  const d: SpeakShared = { talk: null, sentence: null, sel: null, time: 0, range: null };
+  const d: SpeakShared = { talk: null, sentence: null, sel: null, time: 0, range: null, dragging: false };
   try {
     const v = JSON.parse(sessionStorage.getItem(CHANNEL) ?? "null");
-    if (v && typeof v.time === "number") return { ...d, ...v };
+    if (v && typeof v.time === "number") return { ...d, ...v, dragging: false };
   } catch { /* ignore */ }
   return d;
 }
