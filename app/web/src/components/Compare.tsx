@@ -1,11 +1,11 @@
-// Editors of the compare workspace: the conditions, the reference sentences, the
-// time line (waveforms and F0 of every condition, aligned by phonemes), the blind
-// test, the measurements and the chosen condition's settings.
+// Editors of the compare workspace: the conditions (the chosen one's settings open
+// under its row), the reference sentences, the time line (waveforms and F0 of every
+// condition, aligned by phonemes), the blind test and the measurements.
 //
 // Everything a compare holds is changed by operations (compare.*: undo works);
 // what is chosen, solo / mute and the playhead are view state (compare.ts).
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import type { T } from "../i18n";
 import {
   cmpPlayer, compareView, gainOf, itemOf, openSpeaker, playCondition, refView, shownOrder, sounds, speakerName,
@@ -72,8 +72,10 @@ export function CondList({ t }: { t: T }) {
       {(st.blind ? shownOrder(st) : cmp.conditions).map((c) => {
         const r = res[c.id];
         const playing = cmpPlayer.playing === c.id;
+        const sel = st.cond?.id === c.id;
         return (
-          <div key={c.id} className={"cm-cond" + (st.cond?.id === c.id ? " sel" : "")}
+          <Fragment key={c.id}>
+          <div className={"cm-cond" + (sel ? " sel" : "")}
             onClick={() => (cmpPlayer.playing ? void playCondition(c.id) : compareView.set({ cond: c.id }))}>
             <span className="k">{label(st, c)}</span>
             <span className="sw">{!st.blind && <LineKey i={styleIndex(st, c)} />}</span>
@@ -93,6 +95,8 @@ export function CondList({ t }: { t: T }) {
                 onClick={() => (playing ? cmpPlayer.stop() : void playCondition(c.id).then(reportPlay(t)))}>{playing ? "■" : "▶"}</button>
             </span>
           </div>
+          {sel && !st.blind && <CondDetail t={t} st={st} cid={cid} c={c} />}
+          </Fragment>
         );
       })}
       {adding ? <AddCondition t={t} cid={cid} onDone={() => setAdding(false)} /> : (
@@ -515,29 +519,23 @@ export function Measure({ t }: { t: T }) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// The chosen condition's settings
-
 export function CondSettingsInfo() {
   const st = useCompare();
   return st.cond && !st.blind ? <span className="mono clip">{st.cond.id}</span> : null;
 }
 
-export function CondSettings({ t }: { t: T }) {
-  const st = useCompare();
+/** The settings of the chosen condition, under its row in the list. */
+function CondDetail({ t, st, cid, c }: { t: T; st: CompareState; cid: string; c: Condition }) {
   const [path, setPath] = useState<string | null>(null);
   const pathRef = useRef<HTMLInputElement>(null);
-  if (!st.cmp || !st.cid || !st.cond) return <Empty t={t} />;
-  if (st.blind) return <Empty t={t} text={t("cmp.measure_hidden")} />;
-  const c = st.cond;
-  const base = { compare: st.cid, condition: c.id };
+  const base = { compare: cid, condition: c.id };
   const s = c.settings;
   const set = (key: string, value: unknown) => void client.op("compare.set_condition", { ...base, key, value });
   const speakers = client.project?.speakers ?? {};
   const open = openSpeaker(c);
   const mean = itemOf(st, c).view?.measure.f0_mean ?? 218;
   return (
-    <div className="params">
+    <div className="params cm-detail" onClick={(e) => e.stopPropagation()}>
       <div className="group">
         <div className="param wide">
           <span className="mono clip">{t("speak.speaker")}</span>

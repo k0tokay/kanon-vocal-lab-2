@@ -269,7 +269,6 @@
   "ed.cmptime": "時間軸",
   "ed.cmpblind": "盲検",
   "ed.cmpmeasure": "測定",
-  "ed.cmpsettings": "条件の設定",
   "status.compare": "比較 {name}",
   "cmp.none": "比較が開いていない．",
   "cmp.none_heard": "すべての条件がミュートされている．",

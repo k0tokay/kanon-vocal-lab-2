@@ -432,6 +432,8 @@ svg.fill { position: absolute; inset: 0; display: block; width: 100%; height: 10
 .cm-cond .live { color: var(--accent); }
 .cm-cond .d { display: block; color: var(--ink-2); }
 .cm-cond .acts { display: flex; }
+/* the chosen condition's settings, under its row */
+.cm-detail { overflow: visible; border-left: 2px solid var(--accent); border-bottom: var(--rule-thin); padding: var(--s1) 0; }
 .cm-add { color: var(--ink-2); padding: var(--s1) var(--s2) var(--s1) var(--s8); text-align: left; }
 .cm-adding { display: flex; flex-wrap: wrap; gap: var(--s1); padding: var(--s2); border-bottom: var(--rule-thin); }
 .cm-adding .tbtn { max-width: 100%; }

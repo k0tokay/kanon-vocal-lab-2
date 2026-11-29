@@ -41,10 +41,10 @@ export function defaultLayout(workspace: string): Node {
         leaf("talklist"), leaf("sentence"), split("column", [0.45, 0.55], [leaf("gensettings"), leaf("layers")]),
       ]);
     case "compare":
-      return split("row", [0.2, 0.55, 0.25], [
-        split("column", [0.45, 0.55], [leaf("cmpconds"), leaf("cmpsents")]),
+      return split("row", [0.22, 0.53, 0.25], [
+        leaf("cmpconds"),
         split("column", [0.62, 0.38], [leaf("cmptime"), leaf("cmpblind")]),
-        split("column", [0.45, 0.55], [leaf("cmpmeasure"), leaf("cmpsettings")]),
+        split("column", [0.4, 0.6], [leaf("cmpmeasure"), leaf("cmpsents")]),
       ]);
     case "articulation":
     default:

@@ -269,7 +269,6 @@
   "ed.cmptime": "Time line",
   "ed.cmpblind": "Blind test",
   "ed.cmpmeasure": "Measurements",
-  "ed.cmpsettings": "Condition",
   "status.compare": "compare {name}",
   "cmp.none": "No compare open.",
   "cmp.none_heard": "Every condition is muted.",

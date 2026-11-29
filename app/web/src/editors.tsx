@@ -12,7 +12,7 @@ import { ShapeList } from "./components/Shapes";
 import { AreaAtPlayhead, GestureEditor, GestureInfo, PlayheadInfo, ScoreInfo, ScoreView, TractAtPlayhead } from "./components/Score";
 import { GenSettings, GenSettingsInfo, Layers, SentenceEditor, SentenceInfo, TalkList, TalkListInfo } from "./components/Speak";
 import {
-  Blind, BlindInfo, CondList, CondListInfo, CondSettings, CondSettingsInfo, Measure, MeasureInfo, SentList, SentListInfo,
+  Blind, BlindInfo, CondList, CondListInfo, Measure, MeasureInfo, SentList, SentListInfo,
   TimeLine, TimeLineInfo,
 } from "./components/Compare";
 import { AnatomyEditor, AnatomyInfo, EffectEditor, EffectInfo, KeepEditor, KeepInfo } from "./components/Anatomy";
@@ -244,12 +244,11 @@ export const EDITORS: EditorKind[] = [
     Body: Layers,
   },
   // -- the compare workspace ---------------------------------------------------
-  { id: "cmpconds", group: "compare", min: { w: 200, h: 96 }, Info: CondListInfo, Body: CondList },
+  { id: "cmpconds", group: "compare", min: { w: 240, h: 96 }, Info: CondListInfo, Body: CondList },
   { id: "cmpsents", group: "compare", min: { w: 200, h: 96 }, Info: SentListInfo, Body: SentList },
   { id: "cmptime", group: "compare", min: { w: 320, h: 160 }, Info: TimeLineInfo, Body: TimeLine },
   { id: "cmpblind", group: "compare", min: { w: 280, h: 120 }, Info: BlindInfo, Body: Blind },
   { id: "cmpmeasure", group: "compare", min: { w: 240, h: 96 }, Info: MeasureInfo, Body: Measure },
-  { id: "cmpsettings", group: "compare", min: { w: 240, h: 96 }, Info: CondSettingsInfo, Body: CondSettings },
 ];
 
 function GlottisWaveBody({ t }: { t: T }) {
