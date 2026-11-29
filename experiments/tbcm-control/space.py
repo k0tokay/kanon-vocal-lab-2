@@ -87,29 +87,40 @@ def load():
 
 
 # Labels. Thresholds are first guesses, to be tuned by listening (space.compare.json).
-TH = dict(level_off=-55, voiced_off=0.5, ac_off=5.0,       # no vibration
+# Order: off, then breathy (a large leak makes the period measures noisy), then break, then
+# chest vs. falsetto by the closed quotient of the flow (cqf) and H1-H2. The contact share (cq)
+# is kept but not used: it stays high while the glottis leaks.
+TH = dict(voiced_off=0.5, ac_off=10.0,                    # no vibration (level is kept, not used)
+          dc_breathy=60.0, hnr_breathy=8.0, dc_noisy=20.0,  # breathy: leak, or noise with some leak
           alt_break=10.0, shr_break=-15.0, err_break=0.7,   # voice break (doubling, F0 lost)
-          dc_breathy=60.0, hnr_breathy=8.0,                 # breathy
-          cq_chest=0.30, h1h2_chest=10.0)                   # chest vs falsetto
+          cqf_chest=0.28, h1h2_chest=12.0)                  # chest vs falsetto
 LABELS = ["off", "break", "breathy", "falsetto", "chest"]
 
 
+def reasons(d, th=TH):
+    """Each test of label() on its own (boolean arrays), for tables and borderline picks."""
+    return dict(
+        off=(d["voiced"] < th["voiced_off"]) | (d["ac"] < th["ac_off"]),
+        breathy=(d["dcmin"] >= th["dc_breathy"]) | ((d["hnr"] < th["hnr_breathy"]) & (d["dcmin"] >= th["dc_noisy"])),
+        brk=(d["alt"] >= th["alt_break"]) | (d["shr"] >= th["shr_break"]) | (np.abs(d["err"]) >= th["err_break"]),
+        chest=(d["cqf"] >= th["cqf_chest"]) & (d["h1h2"] <= th["h1h2_chest"]))
+
+
 def label(d, th=TH):
-    n = len(d["f0"])
-    lab = np.full(n, "falsetto", dtype=object)
-    chest = (d["cq"] >= th["cq_chest"]) & (d["h1h2"] <= th["h1h2_chest"])
-    lab[chest] = "chest"
-    breathy = (d["dcmin"] >= th["dc_breathy"]) | (d["hnr"] < th["hnr_breathy"])
-    lab[breathy] = "breathy"
-    brk = (d["alt"] >= th["alt_break"]) | (d["shr"] >= th["shr_break"]) | (np.abs(d["err"]) >= th["err_break"])
-    lab[brk] = "break"
-    off = (d["voiced"] < th["voiced_off"]) | (d["level"] < th["level_off"]) | (d["ac"] < th["ac_off"])
-    lab[off] = "off"
+    r = reasons(d, th)
+    lab = np.where(r["chest"], "chest", "falsetto").astype(object)
+    lab[r["brk"]] = "break"
+    lab[r["breathy"]] = "breathy"
+    lab[r["off"]] = "off"
     return lab
 
 
+FINE_PAIRS = {frozenset(("chest", "break")), frozenset(("chest", "falsetto")), frozenset(("falsetto", "break"))}
+
+
 def fine_points(d, lab):
-    """Midpoints between grid neighbours (one axis apart) whose labels differ."""
+    """Midpoints between grid neighbours (one axis apart) across a register boundary
+    (FINE_PAIRS: chest, falsetto, break; the off and breathy boundaries are not refined)."""
     grids = dict(f0=F0, p=P, lca=LCA, ia=IA, pca=PCA, ta=TA)
     index = {key((d["vowel"][i], d["f0"][i], d["p"][i], d["lca"][i], d["ia"][i], d["pca"][i], d["ta"][i])): i
              for i in range(len(d["f0"]))}
@@ -126,7 +137,7 @@ def fine_points(d, lab):
             q = list(pt)
             q[j] = g[k + 1]
             o = index.get(key(q))
-            if o is None or lab[o] == lab[i]:
+            if o is None or frozenset((lab[o], lab[i])) not in FINE_PAIRS:
                 continue
             m = list(pt)
             m[j] = round(np.sqrt(g[k] * g[k + 1]), 1) if a in ("f0", "p") else round((g[k] + g[k + 1]) / 2, 4)

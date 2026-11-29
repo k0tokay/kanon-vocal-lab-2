@@ -1,6 +1,8 @@
 // Steady vowels at fixed glottis control parameters, one point per line, for the search of the
 // parameter space (space.py). The speaker is loaded once; no gestural score or files per point.
-//   space_probe speaker.speaker < points > metrics
+//   space_probe speaker.speaker [wav_dir seconds] < points > metrics
+// With wav_dir, each point's voice is also written as <wav_dir>/<id>.wav (16 bit, the whole
+// duration, peak at -1 dBFS); the measures stay those of 0.3-0.5 s.
 // Input line:  id vowel f0_Hz pressure_Pa lca ia pca ta
 // Output line: id voiced f0 err_st ac_cm3s dcmin_cm3s cq h1h2_dB shr_dB hnr_dB alt_pct level_dB strain
 //              cqf drop_dB post_cm2
@@ -17,8 +19,26 @@
 namespace
 {
   const int FS = AUDIO_SAMPLING_RATE_HZ;
-  const int N = FS / 2;            // 0.5 s
   const int W0 = (int)(0.3*FS);    // window start
+  const int W1 = (int)(0.5*FS);    // window end
+
+  void writeWav(const string &path, const vector<double> &y)
+  {
+    double peak = 1e-9;
+    for (double x : y) { peak = std::max(peak, fabs(x)); }
+    double k = 0.891*32767.0 / peak;
+    FILE *f = fopen(path.c_str(), "wb");
+    if (f == NULL) { return; }
+    int n = (int)y.size(), bytes = 2*n, rate = FS, brate = 2*FS, chunk = 36 + bytes;
+    short ch = 1, align = 2, bits = 16, fmt = 1;
+    int sub = 16;
+    fwrite("RIFF", 1, 4, f); fwrite(&chunk, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f);
+    fwrite(&sub, 4, 1, f); fwrite(&fmt, 2, 1, f); fwrite(&ch, 2, 1, f); fwrite(&rate, 4, 1, f);
+    fwrite(&brate, 4, 1, f); fwrite(&align, 2, 1, f); fwrite(&bits, 2, 1, f);
+    fwrite("data", 1, 4, f); fwrite(&bytes, 4, 1, f);
+    for (double x : y) { short s = (short)lround(x*k); fwrite(&s, 2, 1, f); }
+    fclose(f);
+  }
 
   double toneLevel(const vector<double> &y, double f)
   {
@@ -38,6 +58,8 @@ int main(int argc, char **argv)
 {
   if (argc < 2) { fprintf(stderr, "space_probe speaker < points\n"); return 1; }
   if (vtlInitialize(argv[1]) != 0) { return 1; }
+  string wavDir = (argc > 3) ? argv[2] : "";
+  const int N = (argc > 3) ? std::max(W1, (int)(atof(argv[3])*FS)) : W1;
   Glottis *g = glottises[selectedGlottis];
   Glottis::Shape *modal = g->getShape("modal");
   if (modal == NULL) { fprintf(stderr, "no modal shape\n"); return 1; }
@@ -68,13 +90,14 @@ int main(int argc, char **argv)
     gp[BodyCoverGlottis::ACT_TA] = ta;
 
     syn.reset();
-    vector<double> audio, flow, contact, mf, strain, post;
+    vector<double> audio, flow, contact, mf, strain, post, all;
     for (int i = 0; i < N; i++)
     {
       double r = std::min(1.0, i / (0.02*FS));
       gp[BodyCoverGlottis::PRESSURE] = 10.0*p*(0.5 - 0.5*cos(M_PI*r));
       double out = syn.addSample(gp.data(), &tube, NULL);
-      if (i < W0) { continue; }
+      if (!wavDir.empty()) { all.push_back(out); }
+      if ((i < W0) || (i >= W1)) { continue; }
       double inflow, outflow;
       tdsModel->getSectionFlow(Tube::UPPER_GLOTTIS_SECTION, inflow, outflow);
       audio.push_back(out);
@@ -85,6 +108,7 @@ int main(int argc, char **argv)
       post.push_back(g->derivedParams[BodyCoverGlottis::POSTERIOR_AREA].x);
     }
     int n = (int)audio.size();
+    if (!wavDir.empty()) { writeWav(wavDir + "/" + id + ".wav", all); }
 
     // F0 and periods from the model's own measure
     vector<double> voicedF0;

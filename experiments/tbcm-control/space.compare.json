@@ -1,0 +1,205 @@
+{
+ "kind": "compare",
+ "version": 1,
+ "app": "noygcoelo-keln",
+ "sentences": [
+  {
+   "id": "s1",
+   "group": "read",
+   "text": "あーーーーー"
+  },
+  {
+   "id": "s2",
+   "group": "read",
+   "text": "いーーーーー"
+  },
+  {
+   "id": "s3",
+   "group": "read",
+   "text": "うーーーーー"
+  },
+  {
+   "id": "s4",
+   "group": "read",
+   "text": "コーヒーを飲みながら、本を読むのが好きです。"
+  },
+  {
+   "id": "s5",
+   "group": "read",
+   "text": "明日の天気は、朝から雨になる見込みです。"
+  }
+ ],
+ "conditions": [
+  {
+   "id": "R",
+   "speaker": "../../speakers/fulkhisa-kanon/fulkhisa-kanon-v1-4-1.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": 220.0,
+    "range": 0.0
+   }
+  },
+  {
+   "id": "A",
+   "speaker": "build/speakers/space/A.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": 460.0,
+    "range": 0.0
+   }
+  },
+  {
+   "id": "B",
+   "speaker": "build/speakers/space/B.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": 334.0,
+    "range": 0.0
+   }
+  },
+  {
+   "id": "C",
+   "speaker": "build/speakers/space/C.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": 334.0,
+    "range": 0.0
+   }
+  },
+  {
+   "id": "D",
+   "speaker": "build/speakers/space/D.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": 392.0,
+    "range": 0.0
+   }
+  },
+  {
+   "id": "E",
+   "speaker": "build/speakers/space/E.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": 460.0,
+    "range": 0.0
+   }
+  },
+  {
+   "id": "F",
+   "speaker": "build/speakers/space/F.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": 242.5,
+    "range": 0.0
+   }
+  },
+  {
+   "id": "G",
+   "speaker": "build/speakers/space/G.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": 460.0,
+    "range": 0.0
+   }
+  },
+  {
+   "id": "H",
+   "speaker": "build/speakers/space/H.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": 284.6,
+    "range": 0.0
+   }
+  },
+  {
+   "id": "I",
+   "speaker": "build/speakers/space/I.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": 150.0,
+    "range": 0.0
+   }
+  },
+  {
+   "id": "J",
+   "speaker": "build/speakers/space/J.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": 334.0,
+    "range": 0.0
+   }
+  },
+  {
+   "id": "K",
+   "speaker": "build/speakers/space/K.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": 284.6,
+    "range": 0.0
+   }
+  },
+  {
+   "id": "L",
+   "speaker": "build/speakers/space/L.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": 176.0,
+    "range": 0.0
+   }
+  },
+  {
+   "id": "M",
+   "speaker": "build/speakers/space/M.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": 242.5,
+    "range": 0.0
+   }
+  },
+  {
+   "id": "R2",
+   "speaker": "../../speakers/fulkhisa-kanon/fulkhisa-kanon-v1-4-1.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": null,
+    "range": 1.0
+   }
+  },
+  {
+   "id": "P1",
+   "speaker": "build/speakers/space/P1.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": null,
+    "range": 1.0
+   }
+  },
+  {
+   "id": "P2",
+   "speaker": "build/speakers/space/P2.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": null,
+    "range": 1.0
+   }
+  }
+ ],
+ "rounds": []
+}

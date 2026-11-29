@@ -87,12 +87,14 @@ def comp_map(d, lab, x, y, name):
 
 def main():
     RES.mkdir(parents=True, exist_ok=True)
-    d = S.load()
+    from space_paths import on_grid
+    d = on_grid(S.load())          # the fine points (off the grid) are not drawn
     lab = S.label(d)
     for v in S.VOWELS:
         label_map(d, lab, v, .684, 0)
     for ia in (.52, .80):
-        label_map(d, lab, "a", ia, 0)
+        for v in S.VOWELS:
+            label_map(d, lab, v, ia, 0)
     label_map(d, lab, "a", .684, .05)
     for x, y in [("f0", "p"), ("p", "lca"), ("pca", "lca"), ("ta", "lca"), ("ia", "lca"), ("f0", "ta")]:
         comp_map(d, lab, x, y, f"{x}-{y}")
