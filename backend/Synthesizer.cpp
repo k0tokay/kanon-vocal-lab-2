@@ -22,6 +22,7 @@
 #include "Synthesizer.h"
 #include "TriangularGlottis.h"
 #include "BodyCoverGlottis.h"
+#include "HighLevelBodyCoverGlottis.h"
 #include <iomanip>
 #include <condition_variable>
 #include <cstdlib>
@@ -787,6 +788,7 @@ bool Synthesizer::synthesizeTubeSequence(string fileName, TdsModel *tdsModel, ve
   GeometricGlottis2019 *geometricGlottis2019 = new GeometricGlottis2019();
   TriangularGlottis *triangularGlottis = new TriangularGlottis();
   BodyCoverGlottis *bodyCoverGlottis = new BodyCoverGlottis();
+  HighLevelBodyCoverGlottis *highLevelBodyCoverGlottis = new HighLevelBodyCoverGlottis();
 
   if (line == geometricGlottis2025->getName())
   {
@@ -804,6 +806,10 @@ bool Synthesizer::synthesizeTubeSequence(string fileName, TdsModel *tdsModel, ve
   {
     glottis = bodyCoverGlottis;
   }
+  else if (line == highLevelBodyCoverGlottis->getName())
+  {
+    glottis = highLevelBodyCoverGlottis;
+  }
 
   if (glottis == nullptr)
   {
@@ -812,6 +818,7 @@ bool Synthesizer::synthesizeTubeSequence(string fileName, TdsModel *tdsModel, ve
     delete geometricGlottis2019;
     delete triangularGlottis;
     delete bodyCoverGlottis;
+    delete highLevelBodyCoverGlottis;
     return false;
   }
 
@@ -830,6 +837,7 @@ bool Synthesizer::synthesizeTubeSequence(string fileName, TdsModel *tdsModel, ve
     delete geometricGlottis2019;
     delete triangularGlottis;
     delete bodyCoverGlottis;
+    delete highLevelBodyCoverGlottis;
     return false;
   }
 
@@ -852,6 +860,7 @@ bool Synthesizer::synthesizeTubeSequence(string fileName, TdsModel *tdsModel, ve
     delete geometricGlottis2019;
     delete triangularGlottis;
     delete bodyCoverGlottis;
+    delete highLevelBodyCoverGlottis;
     return false;
   }
 
@@ -866,6 +875,7 @@ bool Synthesizer::synthesizeTubeSequence(string fileName, TdsModel *tdsModel, ve
     delete geometricGlottis2019;
     delete triangularGlottis;
     delete bodyCoverGlottis;
+    delete highLevelBodyCoverGlottis;
     return false;
   }
 
@@ -956,6 +966,7 @@ bool Synthesizer::synthesizeTubeSequence(string fileName, TdsModel *tdsModel, ve
   delete geometricGlottis2019;
   delete triangularGlottis;
   delete bodyCoverGlottis;
+  delete highLevelBodyCoverGlottis;
 
   if (stateOk)
   {
