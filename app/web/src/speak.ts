@@ -99,3 +99,7 @@ export function kana(c: string, v: string, prevV: string | null): string {
   if (!c && prevV && prevV.toLowerCase() === lv) return "ー";
   return ROWS[c]?.[i] ?? c + lv;
 }
+
+/** The rule sets of the generation settings (speak.RULES), newest first: [value, i18n key]. */
+export const RULE_SETS: [string, string][] = [["ja-1.2.0", "speak.rules_120"], ["ja-1.1.4", "speak.rules_114"]];
+export const DEFAULT_RULES = "ja-1.2.0";

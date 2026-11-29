@@ -71,7 +71,7 @@ export interface Talk { path: string | null; order: string[]; sentences: Record<
 export type Condition = SpeakerCondition | AudioCondition;
 export interface SpeakerCondition {
   id: string; kind?: undefined; speaker: string;
-  settings: { f0: "learned" | "rule"; rate: number; mean: number | null; range: number };
+  settings: { rules: string; f0: "learned" | "rule"; rate: number; mean: number | null; range: number };
 }
 export interface AudioCondition { id: string; kind: "audio"; name: string; files: Record<string, string> }
 export interface RefSentence { id: string; group: "read" | "talk"; text: string }

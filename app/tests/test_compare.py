@@ -37,7 +37,7 @@ class CompareTest(unittest.TestCase):
         self.assertEqual([c["id"] for c in self.cmp.conditions], ["A", "B"])
         self.assertEqual(Path(self.cmp.conditions[0]["speaker"]), self.kanon.resolve())
         self.assertEqual(self.cmp.conditions[0]["settings"],
-                         {"f0": "learned", "rate": 1.0, "mean": None, "range": 1.0})
+                         {"rules": "ja-1.2.0", "f0": "learned", "rate": 1.0, "mean": None, "range": 1.0})
         self.assertIn(self.c, self.p.to_json()["compares"])
 
     def test_conditions_are_operations(self):
@@ -267,3 +267,29 @@ class AudioConditionTest(unittest.TestCase):
         p.undo()
         p.undo()
         self.assertEqual([x["id"] for x in p.compares[c].conditions], ["A", "B", "C"])
+
+
+class CompareRules(unittest.TestCase):
+    """ja-1.1.4 and ja-1.2.0 of the same speaker side by side; a compare saved before
+    ja-1.2.0 (version 1, no rules) keeps ja-1.1.4."""
+
+    def test_rules(self):
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d)
+        sp = d / "kanon.speaker"
+        shutil.copy(KANON, sp)
+        old = d / "old.compare.json"
+        old.write_text(json.dumps({"kind": "compare", "version": 1, "sentences": [{"id": "r1", "group": "read",
+                       "text": "本を読む。"}], "conditions": [{"id": "A", "speaker": "kanon.speaker", "settings": {}}]}))
+        self.assertEqual(cm.Compare.load(old).condition("A")["settings"]["rules"], "ja-1.1.4")
+        p = Project()
+        c = p.open_compare(old)
+        cid = p.call("compare.add_condition", {"compare": c, "speaker": str(sp), "settings": {"rules": "ja-1.2.0"}})
+        with self.assertRaises(ValueError):
+            p.call("compare.set_condition", {"compare": c, "condition": cid, "key": "rules", "value": "ja-9"})
+        views = [handle(p, {"kind": "compare_view", "compare": c, "condition": x, "sentence": "r1"}) for x in ("A", cid)]
+        names = [[s["name"] for s in v["segments"]] for v in views]
+        self.assertIn("N", names[0])   # 本を: a velar ん
+        self.assertNotIn("N", names[1])  # a nasal vowel
+        self.assertEqual(json.loads(p.compares[c].text())["conditions"][1]["settings"]["rules"], "ja-1.2.0")
+

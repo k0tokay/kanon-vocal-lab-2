@@ -222,6 +222,8 @@
   "speak.this_sentence": "この文",
   "speak.speaker": "話者",
   "speak.rules": "規則の版",
+  "speak.rules_120": "ja-1.2.0 · [dz]・鼻母音の ん・疑問文・短い文",
+  "speak.rules_114": "ja-1.1.4 · timing=ja",
   "speak.f0model": "F0 モデル",
   "speak.f0_learned": "学習（f0-model.pkl）",
   "speak.f0_learned_missing": "学習：使えないので規則",

@@ -10,7 +10,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useHeld, useLatestFresh } from "../compute";
 import type { T } from "../i18n";
 import { player, usePlayer } from "../player";
-import { kana, speakView, useSpeakView } from "../speak";
+import { DEFAULT_RULES, kana, RULE_SETS, speakView, useSpeakView } from "../speak";
 import { articulation } from "../articulation";
 import { client, useClient, type Sentence, type Talk } from "../store";
 import { ValueRow } from "./Params";
@@ -548,7 +548,7 @@ export function SentenceEditor({ t }: { t: T }) {
 // ---------------------------------------------------------------------------
 // Generation settings
 
-const DEFAULTS = { rules: "ja-1.1.4", f0: "learned", rate: 1, mean: null, range: 1, devoice: "keep", palatal_i: false };
+const DEFAULTS = { rules: DEFAULT_RULES, f0: "learned", rate: 1, mean: null, range: 1, devoice: "keep", palatal_i: false };
 
 export function GenSettingsInfo({ t }: { t: T }) {
   return <span className="mono clip">{t("speak.this_sentence")}</span>;
@@ -585,7 +585,7 @@ export function GenSettings({ t }: { t: T }) {
             {speakers.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </div>
-        {select(t("speak.rules"), "rules", [["ja-1.1.4", "ja v1.1.4 · timing=ja"]])}
+        {select(t("speak.rules"), "rules", RULE_SETS.map(([v, k]) => [v, t(k)]))}
         {select(t("speak.f0model"), "f0", [
           ["learned", t(unavailable ? "speak.f0_learned_missing" : "speak.f0_learned")],
           ["rule", t("speak.f0_rule")],

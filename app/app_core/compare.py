@@ -5,7 +5,7 @@ A *compare* (`.compare.json`) holds:
 - `sentences`: the reference set, the same sentences every time (by default 5 read
   and 5 conversational ones), so versions of a speaker are heard on the same set;
 - `conditions`: what is compared, each either a speaker file and generation settings
-  (F0 model, rate, mean and range of the pitch), or an audio file per sentence
+  (rule set, F0 model, rate, mean and range of the pitch), or an audio file per sentence
   (`kind: "audio"`: recordings, corpora, experiment outputs; played and measured,
   never synthesized; see `compare_file`, which experiment scripts write them with);
 - `rounds`: blind tests. A round plays the conditions of one sentence under hidden
@@ -38,7 +38,7 @@ from . import speak
 from .compare_file import read_wav, wav_bytes, write_compare  # noqa: F401  (write_compare: for scripts)
 from .speaker import Speaker
 
-COMPARE_VERSION = 1
+COMPARE_VERSION = 2  # 2: conditions have a rule set (a version 1 file meant ja-1.1.4)
 
 # The reference set: written for this app (not from a corpus). "read": the written
 # style of narration and news; "talk": everyday speech with its sentence-final forms.
@@ -57,7 +57,7 @@ REFERENCE_SET = [
 GROUPS = ("read", "talk")
 
 # The settings a condition has (a subset of the sentence's, see speak.SETTINGS).
-COND_SETTINGS = ("f0", "rate", "mean", "range")
+COND_SETTINGS = ("rules", "f0", "rate", "mean", "range")
 SCORES = (1, 2, 3, 4, 5)
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
@@ -112,6 +112,10 @@ class Compare:
             c["speaker"] = absolute(c["speaker"])
             got = c.get("settings") or {}  # settings no longer made (the glottis control) are dropped
             c["settings"] = {k: got.get(k, speak.SETTINGS[k]) for k in COND_SETTINGS}
+            if "rules" not in got and int(data.get("version", COMPARE_VERSION)) < 2:  # saved before ja-1.2.0
+                c["settings"]["rules"] = "ja-1.1.4"
+            elif c["settings"]["rules"] not in speak.RULES:
+                raise ValueError(f"condition {c['id']}: no rules {c['settings']['rules']!r}")
 
     @classmethod
     def load(cls, path: str | Path) -> "Compare":

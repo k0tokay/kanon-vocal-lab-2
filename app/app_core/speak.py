@@ -18,6 +18,13 @@ The pipeline is a port of `experiments/japanese-accent/accent.py` and
 `accent_f0.py` (rules v1.1.4 with `timing = ja`, the learned F0 by default);
 with no edits it writes the same `.seg` as those scripts. The numbers are
 copied as they are; see that experiment's README for where they come from.
+
+Rule sets (the setting "rules"): `ja-1.1.4` is that port. `ja-1.2.0` (the default
+for new sentences) adds the rules of `experiments/ja-natural` (copied from commit
+dbd51ed, `allophones.py` and `f0_rules.py`; the order is that of its `ja120.py`):
+z as [dz] after a pause, ん or っ; ん before a vowel or a fricative as a nasal
+vowel; the last mora of a question longer and rising; a wider range in short
+sentences. See "Japanese rules ja-1.2.0" below.
 """
 
 from __future__ import annotations
@@ -163,7 +170,7 @@ JA_TIMING = {"p", "t", "k", "b", "d", "g", "s", "z", "s\\", "z\\", "C", "f", "ts
 TIMING = {"t": {"glottis_end_s": -.055},
           "4": {"contact_s": .014, "contact_cm2": .13, "onset_tau_s": .010, "offset_tau_s": .006}}
 FRICATIVE = {"s", "S", "C", "h", "f", "ts", "tS", "s\\", "ts\\"}
-RULES = ("ja-1.1.4",)  # the rule sets there are: the constants above
+RULES = ("ja-1.1.4", "ja-1.2.0")  # the rule sets there are: the constants above, and JA_RULES
 
 
 @dataclass
@@ -259,6 +266,200 @@ def to_segments(units, mora=0.135, rate=1.0, japanese=True, palatal_i=False, dev
             s.t0, s.duration, pending = pending.t0, pending.duration + s.duration, None
         out.append(s)
     return out, spans
+
+
+# ---------------------------------------------------------------------------
+# Japanese rules ja-1.2.0: copied from experiments/ja-natural (commit dbd51ed:
+# allophones.py, f0_rules.py; the order of ja120.py), the rules the user adopted on
+# 2026-11-29. Pure functions on the moras and segments. With every switch off they
+# change nothing (the output is that of ja-1.1.4).
+
+JA_RULES_OFF = {
+    "z_affricate": False,     # z after a pause, ん or っ: [dz] (VTL has no dz: d + z)
+    "N_nasal_vowel": False,   # ん before a vowel, s z sh h f y w: a nasal [ɰ̃] (M, the velum open)
+    "question": False,        # the last mora of a question: longer, and rising
+    "question_stretch": 1.55,  # that mora x this (to_segments gives a final mora 1.35 mora)
+    "rise_st": 7.0,           # its rise: semitones at its end over its own vowel centre
+    "rise_from": 0.25,        # the rise starts at this fraction of the last vowel (before: flat)
+    "rise_from_no": 0.65,     # ... when the last mora is の (it rises late)
+    "short": False,           # sentences shorter than the learned model's: a wider range
+    "short_full": 20,         # moras: shorter than this (the shortest sentence trained on)
+    "short_sd": 2.5,          # semitones: their least SD over the vowel centres
+    "short_max_gain": 4.0,
+}
+JA_RULES = {
+    "ja-1.1.4": None,
+    "ja-1.2.0": JA_RULES_OFF | {"z_affricate": True, "N_nasal_vowel": True, "question": True, "short": True},
+}
+DZ_STOP = 0.4                 # the stop part of [dz], as VTL splits dZ and dz\
+NASAL_VOWEL_VELIC = 0.3       # cm^2 (VTL's nasal velum: .3 for m and N)
+NASAL_VOWEL_TAU = 0.012
+NASAL_VOWEL_BEFORE = {"", "s", "z", "sh", "h", "f", "y", "w", "hy"}  # "": a vowel
+TERMINALS = "、。，．,.！？!?…"
+
+
+def _owners(units, spans, segments) -> list[int]:
+    """The unit each segment belongs to: the one its end lies in (a geminate's consonant
+    is merged into the cl before it, but ends in its own mora)."""
+    ends = np.array([b for _, b in spans])
+    return [int(min(np.searchsorted(ends, s.t0 + s.duration - 1e-4, side="right"), len(units) - 1))
+            for s in segments]
+
+
+def allophones(units, spans, segments, p: dict) -> list:
+    """New segments with the allophones of `p` (z_affricate, N_nasal_vowel). Durations
+    are kept, so `spans` stay valid."""
+    if not (p["z_affricate"] or p["N_nasal_vowel"]):
+        return segments
+    own = _owners(units, spans, segments)
+    out = []
+    for j, s in enumerate(segments):
+        s = copy.deepcopy(s)
+        i = own[j]
+        u = units[i]
+        if not isinstance(u, Mora) or not s.name:
+            out.append(s)
+            continue
+        last = j + 1 >= len(segments) or own[j + 1] != i
+        before = "pause" if i == 0 or not isinstance(units[i - 1], Mora) else units[i - 1].vowel
+        if u.consonant and not last and s.name == "z" and before in ("pause", "N", "cl") and p["z_affricate"]:
+            out.append(Segment("d", DZ_STOP * s.duration, s.t0, list(s.f0), s.tag))
+            s.duration *= 1 - DZ_STOP
+        elif u.vowel == "N" and last and s.name in ("N", "n", "m") and p["N_nasal_vowel"]:
+            nxt = units[i + 1] if i + 1 < len(units) else None
+            if isinstance(nxt, Mora) and nxt.consonant in NASAL_VOWEL_BEFORE:
+                s.name, s.tag = "M", "nasal-vowel"
+        out.append(s)
+    t = 0.0
+    for s in out:
+        s.t0, t = t, t + s.duration
+    return out
+
+
+def breath_marks(text: str, units) -> list[str]:
+    """The punctuation that ends each breath group ("" when it cannot be told), from the
+    text. OpenJTalk writes one pause per run of punctuation (not at the end of the text)."""
+    runs = re.findall(f"[{TERMINALS}]+", text.strip())
+    groups = 1 + sum(isinstance(u, Pause) and u.kind == "pau" for u in units)
+    if not re.search(f"[{TERMINALS}]+$", text.strip()):
+        runs.append("")
+    if len(runs) != groups:
+        out = [""] * groups
+        out[-1] = runs[-1] if runs else ""
+        return out
+    return runs
+
+
+def _is_question(mark: str) -> bool:
+    return "？" in mark or "?" in mark
+
+
+def breath_last_moras(units) -> list[int]:
+    """Mora number of the last mora of each breath group."""
+    out, k, cur = [], -1, None
+    for u in units:
+        if isinstance(u, Mora):
+            k += 1
+            if cur is not None and u.breath_id != cur:
+                out.append(k - 1)
+            cur = u.breath_id
+    out.append(k)
+    return out
+
+
+def question_lengthen(text, units, spans, segments, p: dict):
+    """(segments, spans) with the last mora of each question breath group longer: its last
+    segment (the vowel, or ん) gets (question_stretch - 1) x the mora, and what follows moves."""
+    if not p["question"] or p["question_stretch"] == 1.0:
+        return segments, spans
+    mk = breath_marks(text, units)
+    idx = [i for i, u in enumerate(units) if isinstance(u, Mora)]
+    last = breath_last_moras(units)
+    segs = [copy.copy(s) for s in segments]
+    spans = list(spans)
+    for g in sorted(range(len(last)), reverse=True):
+        if g >= len(mk) or not _is_question(mk[g]):
+            continue
+        a, b = spans[idx[last[g]]]
+        own = [k for k, s in enumerate(segs) if a - 1e-6 <= s.t0 < b - 1e-6]
+        if not own:
+            continue
+        d = (p["question_stretch"] - 1.0) * (b - a)
+        segs[own[-1]].duration += d
+        for s in segs[own[-1] + 1:]:
+            s.t0 += d
+        spans = [(x + (d if x >= b - 1e-9 else 0.0), y + (d if y >= b - 1e-9 else 0.0)) for x, y in spans]
+    return segs, spans
+
+
+def _knots(y, units, spans, segments) -> list[list]:
+    """apply_learned's knots: [time, semitones, mora number] at the vowel centres."""
+    out, k = [], -1
+    for (m, (a, b)), yy in zip([(m, s) for m, s in zip(units, spans) if isinstance(m, Mora)], y):
+        k += 1
+        if m.vowel not in "aiueoN":
+            continue
+        own = [s for s in segments if a - 1e-6 <= s.t0 < b - 1e-6]
+        v0 = own[-1].t0 if m.consonant and len(own) > 1 else a
+        out.append([(v0 + b) / 2, float(yy), k])
+    return out
+
+
+def question_rise(kn, text, units, spans, segments, p: dict) -> list[list]:
+    """Knots with the last mora of each question breath group rising by rise_st."""
+    mk = breath_marks(text, units)
+    moras = [u for u in units if isinstance(u, Mora)]
+    mspans = [s for m, s in zip(units, spans) if isinstance(m, Mora)]
+    kn = [list(x) for x in kn]
+    for g, m in enumerate(breath_last_moras(units)):
+        if g >= len(mk) or not _is_question(mk[g]):
+            continue
+        a, b = mspans[m]
+        own = [s for s in segments if a - 1e-6 <= s.t0 < b - 1e-6]
+        v0 = own[-1].t0 if len(own) > 1 else a
+        at = [x for x in kn if x[2] == m]
+        if at:
+            base = at[0][1]
+            kn.remove(at[0])
+        else:  # a devoiced last mora: from the last knot before it
+            prev = [x for x in kn if x[2] < m]
+            base = prev[-1][1] if prev else 0.0
+        late = moras[m].consonant == "n" and moras[m].vowel == "o"
+        t_from = v0 + p["rise_from_no" if late else "rise_from"] * (b - v0)
+        kn += [[t_from, base, m], [b - .01, base + p["rise_st"], m]]
+    kn.sort(key=lambda x: x[0])
+    return kn
+
+
+def short_range(kn, units, p: dict) -> list[list]:
+    """The knots of a short sentence stretched around their mean up to short_sd of SD."""
+    n = sum(isinstance(u, Mora) for u in units)
+    if not p["short"] or n >= p["short_full"] or len(kn) < 2:
+        return kn
+    y = np.array([x[1] for x in kn])
+    g = float(np.clip(p["short_sd"] / max(y.std(), 1e-6), 1.0, p["short_max_gain"]))
+    return [[x[0], float(y.mean() + g * (x[1] - y.mean())), x[2]] for x in kn]
+
+
+def learned_with_rules(y, text, units, spans, segments, p: dict, mean=218.0):
+    """apply_learned with the F0 rules of `p` (short range, question rise): writes F0 (Hz)
+    into the segments. When neither applies to the sentence, apply_learned itself."""
+    n = sum(isinstance(u, Mora) for u in units)
+    question = p["question"] and any(_is_question(m) for m in breath_marks(text, units))
+    if not question and not (p["short"] and n < p["short_full"]):
+        return apply_learned(y, units, spans, segments, mean)
+    from scipy.interpolate import PchipInterpolator
+    kn = short_range(_knots(y, units, spans, segments), units, p)
+    centre = float(np.mean([x[1] for x in kn])) if kn else 0.0
+    if question:
+        kn = question_rise(kn, text, units, spans, segments, p)
+    kx = np.array([x[0] for x in kn])
+    ky = np.array([x[1] - centre for x in kn])
+    curve = PchipInterpolator(kx, ky) if len(kx) > 1 else (lambda t: np.full(np.shape(t), ky[0]))
+    f0 = lambda t: mean * 2 ** (curve(np.clip(t, kx[0], kx[-1])) / 12)  # noqa: E731
+    for s in segments:
+        s.f0 = list(f0(np.array([s.t0 + r * s.duration for r in (.2, .5, .8)])))
+    return f0
 
 
 # ---------------------------------------------------------------------------
@@ -527,6 +728,10 @@ def patch_score(seqs: dict, segments) -> dict:
         (f"{float(g[0]) * VELIC:.6f}",) + tuple(g[1:])
         if any(min(b, s.t0 + s.duration) - max(a, s.t0) > .005 for s in nasal) else g
         for a, b, g in _items(seqs["velic-gestures"]))
+    for s in segments:  # ja-1.2.0: ん as a nasal vowel opens the velum over it
+        if s.tag == "nasal-vowel":
+            seqs["velic-gestures"] = paint_one(seqs["velic-gestures"], s.t0, s.t0 + s.duration,
+                                               f"{NASAL_VOWEL_VELIC:.6f}", tau=NASAL_VOWEL_TAU)
     return seqs
 
 
@@ -534,7 +739,7 @@ def patch_score(seqs: dict, segments) -> dict:
 # The input layer: a sentence and its edits
 
 SETTINGS = {
-    "rules": "ja-1.1.4",
+    "rules": "ja-1.2.0",       # a rule set of RULES; a sentence saved without one is ja-1.1.4
     "f0": "learned",       # "learned" | "rule"
     "rate": 1.0,           # speech rate (x)
     "mean": None,          # Hz; None: the model's own level (218 Hz learned, the rules' own)
@@ -665,6 +870,10 @@ def intermediate(sentence: dict) -> Intermediate:
         edited["accent"] = ph != orig
     segments, spans = to_segments(units, rate=float(st["rate"]), japanese=True,
                                   palatal_i=bool(st["palatal_i"]), devoice=st["devoice"])
+    jr = JA_RULES[st["rules"]]
+    if jr is not None:  # ja-1.2.0: durations, then the allophones (ja120.intermediate)
+        segments, spans = question_lengthen(sentence["text"], units, spans, segments, jr)
+        segments = allophones(units, spans, segments, jr)
     if sentence.get("lengths"):
         segments, spans, edited["lengths"] = _apply_lengths(segments, spans, sentence["lengths"])
     p = Fujisaki()
@@ -677,7 +886,10 @@ def intermediate(sentence: dict) -> Intermediate:
         model, why = load_model()
         if model is not None:
             y = predict(model, units) * float(st["range"])
-            f0 = apply_learned(y, units, spans, segments, float(st["mean"] or 218.0))
+            if jr is None:
+                f0 = apply_learned(y, units, spans, segments, float(st["mean"] or 218.0))
+            else:
+                f0 = learned_with_rules(y, sentence["text"], units, spans, segments, jr, float(st["mean"] or 218.0))
             source = "learned"
     points = vowel_centres(units, spans, segments)
     written = base = f0  # the curve whose values the segments hold
@@ -885,8 +1097,12 @@ class Talk:
         data = data or {}
         self.sentences: dict[str, dict] = {}
         for s in data.get("sentences", []):
+            saved = s.get("settings") or {}
             s = new_sentence(str(s["id"]), s.get("text", ""), s.get("speaker")) | s
-            s["settings"] = {k: v for k, v in settings_of(s).items() if k in SETTINGS}
+            # a sentence keeps its rule set; one saved without (before ja-1.2.0) is ja-1.1.4
+            rules = saved.get("rules", "ja-1.1.4")
+            s["settings"] = {k: v for k, v in settings_of(s).items() if k in SETTINGS} | {
+                "rules": rules if rules in RULES else "ja-1.1.4"}
             self.sentences[s["id"]] = s
         self.order: list[str] = list(self.sentences)
 

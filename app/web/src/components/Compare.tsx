@@ -11,6 +11,7 @@ import {
   cmpPlayer, compareView, gainOf, itemOf, openSpeaker, playCondition, refView, shownOrder, sounds, speakerName,
   switchTo, useCompare, warp, type CompareState,
 } from "../compare";
+import { DEFAULT_RULES, RULE_SETS } from "../speak";
 import { client, type AudioCondition, type Condition, type SpeakerCondition } from "../store";
 import { ValueRow } from "./Params";
 import { useSize } from "./plots";
@@ -32,7 +33,7 @@ const LineKey = ({ i }: { i: number }) => (
 function settingsText(t: T, c: Condition, sentences: number) {
   if (c.kind === "audio") return t("cmp.audio_files", { n: Object.keys(c.files).length, of: sentences });
   const s = c.settings;
-  const parts = [t(s.f0 === "learned" ? "speak.f0_learned_short" : "speak.f0_rule_short")];
+  const parts = [s.rules.replace(/^ja-/, "ja "), t(s.f0 === "learned" ? "speak.f0_learned_short" : "speak.f0_rule_short")];
   if (s.rate !== 1) parts.push(`${s.rate}×`);
   if (s.mean !== null) parts.push(`${Math.round(s.mean)} Hz`);
   if (s.range !== 1) parts.push(t("cmp.range_x", { x: s.range }));
@@ -565,6 +566,12 @@ function SpeakerDetail({ t, st, cid, c }: { t: T; st: CompareState; cid: string;
         <p className="sp-note">{t(open ? "cmp.live_note" : "cmp.file_note")}</p>
       </div>
       <div className="group">
+        <div className={"param wide" + (s.rules !== DEFAULT_RULES ? " edited" : "")}>
+          <span className="mono clip">{t("speak.rules")}</span>
+          <select className="pick mono" value={s.rules} aria-label={t("speak.rules")} onChange={(e) => set("rules", e.target.value)}>
+            {RULE_SETS.map(([v, k]) => <option key={v} value={v}>{t(k)}</option>)}
+          </select>
+        </div>
         <div className={"param wide" + (s.f0 !== "learned" ? " edited" : "")}>
           <span className="mono clip">{t("speak.f0model")}</span>
           <select className="pick mono" value={s.f0} aria-label={t("speak.f0model")} onChange={(e) => set("f0", e.target.value)}>

@@ -222,6 +222,8 @@
   "speak.this_sentence": "this sentence",
   "speak.speaker": "Speaker",
   "speak.rules": "Rules",
+  "speak.rules_120": "ja-1.2.0 · [dz], nasal ん, questions, short sentences",
+  "speak.rules_114": "ja-1.1.4 · timing=ja",
   "speak.f0model": "F0 model",
   "speak.f0_learned": "learned (f0-model.pkl)",
   "speak.f0_learned_missing": "learned: not available, rules used",

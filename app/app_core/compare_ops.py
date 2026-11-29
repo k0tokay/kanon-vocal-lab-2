@@ -76,6 +76,10 @@ def delete_condition(ctx: Context, compare: str, condition: str) -> None:
 def _setting(key: str, value):
     if key not in cm.COND_SETTINGS:
         raise KeyError(f"no setting {key!r}")
+    if key == "rules":
+        if value not in speak.RULES:
+            raise ValueError(f"no rules {value!r}")
+        return value
     if key == "f0":
         if value not in ("learned", "rule"):
             raise ValueError(f"F0 is 'learned' or 'rule', not {value!r}")
@@ -88,7 +92,7 @@ def _setting(key: str, value):
 
 @operator("compare.set_condition", "Set condition")
 def set_condition(ctx: Context, compare: str, condition: str, key: str, value) -> object:
-    """One setting of a condition (f0, rate, mean, range), or its speaker ("speaker":
+    """One setting of a condition (rules, f0, rate, mean, range), or its speaker ("speaker":
     an open speaker's id or a `.speaker` file). Of an audio-file condition: "name",
     or "folder" (its files read again from a folder)."""
     conds = _list(ctx, compare, "conditions")

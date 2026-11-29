@@ -1,7 +1,7 @@
 """Speaking: the port gives the same `.seg` and score as the experiment's scripts
 (run here, in the same environment: pyopenjtalk's accents change between
 versions); talk operations and undo; overrides that follow their segments; the
-`.talk.json` round trip."""
+`.talk.json` round trip; the rules of ja-1.2.0 (all off = ja-1.1.4, each one acting)."""
 
 import json
 import shutil
@@ -9,6 +9,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
+
+import numpy as np
 
 from app_core import speak, xmltree
 from app_core.project import Project
@@ -65,14 +68,14 @@ class SameAsScripts(unittest.TestCase):
         for text in TEXTS:
             with self.subTest(text=text):
                 want, _ = original_seg(text, learned=False)
-                self.assertEqual(speak.intermediate(sentence(text, f0="rule")).seg_text, want)
+                self.assertEqual(speak.intermediate(sentence(text, f0="rule", rules="ja-1.1.4")).seg_text, want)
 
     @unittest.skipUnless(HAS_MODEL, "no F0 model (VTL_F0_MODEL)")
     def test_seg_learned(self):
         for text in TEXTS:
             with self.subTest(text=text):
                 want, _ = original_seg(text, learned=True)
-                i = speak.intermediate(sentence(text))
+                i = speak.intermediate(sentence(text, rules="ja-1.1.4"))
                 self.assertEqual(i.source, "learned")
                 self.assertEqual(i.seg_text, want)
 
@@ -91,13 +94,100 @@ class SameAsScripts(unittest.TestCase):
                     path.write_text(ges)
                     accent.patch_score(path, segments)
                     want = Score(xmltree.parse(path.read_text())).sequences
-                g = speak.Generator().generate(sentence(text, f0="rule"), sp)
+                g = speak.Generator().generate(sentence(text, f0="rule", rules="ja-1.1.4"), sp)
                 for info in SEQUENCES:
                     a, b = want[info.type], g.base[info.type]
                     self.assertEqual([x[0] for x in a], [x[0] for x in b], info.type)
                     for x, y in zip(a, b):
                         self.assertAlmostEqual(x[2], y[2], places=5)
                         self.assertEqual((x[1], x[3], x[4]), (y[1], y[3], y[4]))
+
+
+class Rules120(unittest.TestCase):
+    """ja-1.2.0 (experiments/ja-natural, dbd51ed): with every rule off it is ja-1.1.4;
+    each of the four rules changes what it should and nothing else."""
+
+    TEXTS = ["三時に銀座で会いましょう。", "しんぶんを、ひんやりした部屋で読む。", "ねえ、それ本当なの？", "はい。",
+             "ざっと見て、かぜが強い。"]
+
+    def inter(self, text, only=None, **settings):
+        """ja-1.2.0 with only the switches in `only` on (None: as adopted)."""
+        rules = speak.JA_RULES["ja-1.2.0"] if only is None else speak.JA_RULES_OFF | {k: True for k in only}
+        with mock.patch.dict(speak.JA_RULES, {"ja-1.2.0": rules}):
+            return speak.intermediate(sentence(text, rules="ja-1.2.0", **settings))
+
+    def test_default_for_new_sentences(self):
+        self.assertEqual(speak.new_sentence("s1", "あ")["settings"]["rules"], "ja-1.2.0")
+
+    def test_all_off_is_114(self):
+        for text in self.TEXTS + TEXTS:
+            for f0 in ("rule", "learned"):
+                with self.subTest(text=text, f0=f0):
+                    want = speak.intermediate(sentence(text, f0=f0, rules="ja-1.1.4")).seg_text
+                    self.assertEqual(self.inter(text, only=(), f0=f0).seg_text, want)
+
+    def test_z_affricate(self):
+        names = lambda i: [s.name for s in i.segments]  # noqa: E731
+        off, on = self.inter(self.TEXTS[0], only=()), self.inter(self.TEXTS[0], only=("z_affricate",))
+        k = names(off).index("z")  # ぎんざ: z after ん
+        self.assertEqual(names(on)[k:k + 2], ["d", "z"])
+        self.assertAlmostEqual(on.segments[k].duration, 0.4 * off.segments[k].duration)
+        self.assertAlmostEqual(on.duration, off.duration)
+        # after a pause (ざっと) too; after a vowel (かぜ) not
+        i = self.inter(self.TEXTS[4], only=("z_affricate",))
+        self.assertEqual([x for x in names(i) if x][:2], ["d", "z"])
+        self.assertEqual(names(i).count("z"), 2)
+        self.assertEqual(names(i).count("d"), 1)
+
+    def test_nasal_vowel(self):
+        off, on = self.inter(self.TEXTS[1], only=()), self.inter(self.TEXTS[1], only=("N_nasal_vowel",))
+        diff = [(a.name, b.name, b.tag) for a, b in zip(off.segments, on.segments) if a.name != b.name]
+        # しんぶんを: ん before ぶ stays m; ん before を (a vowel) and before や (y) become nasal vowels
+        self.assertEqual(diff, [("N", "M", "nasal-vowel"), ("N", "M", "nasal-vowel")])
+        self.assertIn(("m", ""), [(s.name, s.tag) for s in on.segments])
+        patched = speak.patch_score({"glottal-shape-gestures": (), "lip-gestures": (),
+                                     "velic-gestures": (("0.000000", 0.0, 3.0, 0.012, 0),)}, on.segments)
+        self.assertIn("0.300000", [g[0] for g in patched["velic-gestures"]])
+
+    def test_question(self):
+        text = self.TEXTS[2]
+        off, on = self.inter(text, only=(), f0="rule"), self.inter(text, only=("question",), f0="rule")
+        last = [s for s in off.segments if s.name][-1]
+        self.assertEqual(last.name, "o")  # の
+        mora = off.spans[-2][1] - off.spans[-2][0]
+        self.assertAlmostEqual(on.duration - off.duration, 0.55 * mora, places=6)
+        if HAS_MODEL:
+            i = self.inter(text, only=("question",))
+            v = [s for s in i.segments if s.name][-1]
+            a, b = i.spans[-2]
+            centre = v.t0 + (b - v.t0) * 0.5
+            rise = 12 * np.log2(i.f0(np.array([b - .01]))[0] / i.f0(np.array([centre]))[0])
+            self.assertGreater(rise, 3.0)
+            # flat until 65 % of the vowel of の
+            t65 = v.t0 + 0.6 * (b - v.t0)
+            self.assertLess(abs(12 * np.log2(i.f0(np.array([t65]))[0] / i.f0(np.array([v.t0 + .25 * (b - v.t0)]))[0])), 1.0)
+        # a statement is not touched
+        self.assertEqual(self.inter(self.TEXTS[0], only=("question",)).seg_text, self.inter(self.TEXTS[0], only=()).seg_text)
+
+    @unittest.skipUnless(HAS_MODEL, "no F0 model (VTL_F0_MODEL)")
+    def test_short_range(self):
+        def sd(i):
+            st = 12 * np.log2(i.f0(np.array([t for _, t in i.points])))
+            return st.std()
+        text = self.TEXTS[3]
+        off, on = self.inter(text, only=()), self.inter(text, only=("short",))
+        self.assertGreater(sd(on), sd(off) * 1.2)
+        self.assertGreaterEqual(sd(on), 2.4)
+        long = TEXTS[0]
+        self.assertGreaterEqual(sum(isinstance(u, speak.Mora) for u in speak.parse_cached(long)), 20)
+        self.assertEqual(self.inter(long, only=("short",)).seg_text, self.inter(long, only=()).seg_text)
+
+    def test_saved_sentences_keep_their_rules(self):
+        t = speak.Talk({"sentences": [
+            {"id": "a", "text": "あ", "settings": {"f0": "rule"}},  # saved before ja-1.2.0
+            {"id": "b", "text": "あ", "settings": {"rules": "ja-1.1.4"}},
+            {"id": "c", "text": "あ", "settings": {"rules": "ja-1.2.0"}}]})
+        self.assertEqual([t.sentences[k]["settings"]["rules"] for k in "abc"], ["ja-1.1.4", "ja-1.1.4", "ja-1.2.0"])
 
 
 class Edits(unittest.TestCase):

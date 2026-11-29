@@ -112,7 +112,7 @@ def write_compare(path: str | Path, sentences: Iterable, conditions: Iterable[Ma
 
     sentences: texts, (group, text) pairs or {"id"?, "group"?, "text"} (group "read" or "talk").
     conditions, each one of:
-      {"speaker": path, "settings"?: {f0, rate, mean, range}}           spoken by the app
+      {"speaker": path, "settings"?: {rules, f0, rate, mean, range}}    spoken by the app
       {"name": str, "files": {sentence id: path} | [path per sentence]}  audio files
       {"name": str, "audio": {sentence id: (samples, rate)} | [...]}     written as WAVs
                                                                          next to the file
@@ -149,7 +149,7 @@ def write_compare(path: str | Path, sentences: Iterable, conditions: Iterable[Ma
     if len({c["id"] for c in conds}) != len(conds):
         raise ValueError("condition ids repeat")
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({"kind": "compare", "version": 1, "app": "write_compare", "sentences": sents,
+    p.write_text(json.dumps({"kind": "compare", "version": 2, "app": "write_compare", "sentences": sents,
                              "conditions": conds, "rounds": []}, ensure_ascii=False, indent=1) + "\n",
                  encoding="utf-8")
     return p
