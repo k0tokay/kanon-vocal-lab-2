@@ -89,7 +89,7 @@ def load():
 
 # Labels. Thresholds are first guesses, to be tuned by listening (space.compare.json).
 # Order: off, then breathy (a large leak makes the period measures noisy), then break, then
-# chest vs. falsetto by the closed quotient of the flow (cqf) and H1-H2. The contact share (cq)
+# chest vs. falsetto by chestness() >= .5 (the mean margin of cqf and H1-H2). The contact share (cq)
 # is kept but not used: it stays high while the glottis leaks.
 TH = dict(voiced_off=0.5, ac_off=10.0,                    # no vibration (level is kept, not used)
           dc_breathy=60.0, hnr_breathy=8.0, dc_noisy=20.0,  # breathy: leak, or noise with some leak
@@ -104,7 +104,7 @@ def reasons(d, th=TH):
         off=(d["voiced"] < th["voiced_off"]) | (d["ac"] < th["ac_off"]),
         breathy=(d["dcmin"] >= th["dc_breathy"]) | ((d["hnr"] < th["hnr_breathy"]) & (d["dcmin"] >= th["dc_noisy"])),
         brk=(d["alt"] >= th["alt_break"]) | (d["shr"] >= th["shr_break"]) | (np.abs(d["err"]) >= th["err_break"]),
-        chest=(d["cqf"] >= th["cqf_chest"]) & (d["h1h2"] <= th["h1h2_chest"]))
+        chest=chestness(d, th) >= 0.5)
 
 
 def label(d, th=TH):
@@ -120,10 +120,12 @@ CHEST_SCALE = dict(cqf=0.05, h1h2=3.0)      # one unit of margin: cqf 0.05, H1-H
 
 
 def chestness(d, th=TH):
-    """Graded register, 0 (falsetto) .. 1 (chest), 0.5 on the chest threshold: a sigmoid of the
-    smaller of the two margins of the chest test, each in units of CHEST_SCALE."""
-    m = np.minimum((d["cqf"] - th["cqf_chest"]) / CHEST_SCALE["cqf"],
-                   (th["h1h2_chest"] - d["h1h2"]) / CHEST_SCALE["h1h2"])
+    """Graded register, 0 (falsetto) .. 1 (chest), 0.5 on the boundary: a sigmoid of the mean of the
+    two margins (cqf above its threshold, H1-H2 below its own), each in units of CHEST_SCALE.
+    The mean, not the smaller one: a short closure can be made up by a low H1-H2 (a loud, pressed
+    voice with a slightly leaky closure is chest, as heard in recordings; 2026-11-29)."""
+    m = 0.5 * ((d["cqf"] - th["cqf_chest"]) / CHEST_SCALE["cqf"] +
+               (th["h1h2_chest"] - d["h1h2"]) / CHEST_SCALE["h1h2"])
     return 1 / (1 + np.exp(-m))
 
 

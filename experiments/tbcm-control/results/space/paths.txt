@@ -2,14 +2,14 @@
 
 share of chest (%), rows f0, columns p
             400    700   1100   1700
-    150      33     42     47     32
-    176      23     41     49     52
-  206.6      15     39     44     50
-  242.5      10     30     40     45
-  284.6       5     21     39     42
-    334       0     14     25     35
-    392       0      5      9      6
-    460       0      4      8     11
+    150      39     52     56     37
+    176      26     46     53     55
+  206.6      18     44     47     51
+  242.5      13     38     48     52
+  284.6       6     25     47     52
+    334       1     15     28     44
+    392       0      6     11     14
+    460       0      4      9     15
 
 share of off (%), rows f0, columns p
             400    700   1100   1700
@@ -37,48 +37,48 @@ share of breathy (%), rows p, columns lca
 
 share of chest (%), rows p, columns lca
            0.15   0.25  0.359   0.45   0.55   0.65
-    400       0      1      6     13     19     26
-    700       2      7     16     28     42     53
-   1100       4     12     25     39     53     64
-   1700       4     13     27     41     55     64
+    400       0      2      8     15     23     29
+    700       3     10     20     33     48     58
+   1100       5     16     29     45     59     70
+   1700       6     18     33     49     62     71
 
 share of chest (%), rows f0, columns ta
            0.25   0.35  0.455   0.55   0.65   0.75
-    150      18     26     36     44     52     54
-    176      18     28     39     49     60     54
-  206.6      15     25     36     47     47     52
-  242.5      16     24     31     35     41     41
-  284.6      14     20     28     31     31     34
-    334      10     16     23     25     24     14
-    392       4      6      5      9      4      3
-    460       7     11     11      6      0      0
+    150      21     31     43     51     63     65
+    176      21     32     44     52     64     58
+  206.6      19     29     39     50     49     55
+  242.5      21     31     37     45     49     45
+  284.6      20     26     33     40     38     38
+    334      13     19     27     29     27     17
+    392       5      8      9     12      7      4
+    460       8     12     13      9      0      0
 
 share of chest (%), rows f0, columns lca
            0.15   0.25  0.359   0.45   0.55   0.65
-    150       3     13     30     47     63     74
-    176       5     17     33     50     66     78
-  206.6       5     15     29     46     59     69
-  242.5       2      9     23     38     53     64
-  284.6       2      7     18     30     44     56
-    334       1      4     11     20     33     43
-    392       0      1      2      5      9     14
-    460       0      0      1      5     12     17
+    150       8     20     39     56     71     81
+    176       7     20     37     55     71     81
+  206.6       5     16     31     49     64     76
+  242.5       5     15     29     46     61     71
+  284.6       4     12     25     38     53     62
+    334       1      5     14     25     38     47
+    392       0      1      4      9     14     19
+    460       0      0      2      7     14     20
 
-chest, margin: settings per F0 {150.0: 444, 176.0: 607, 206.6: 451, 242.5: 392, 284.6: 364, 334.0: 150, 392.0: 0, 460.0: 0}
+chest, margin: settings per F0 {150.0: 634, 176.0: 727, 206.6: 575, 242.5: 558, 284.6: 495, 334.0: 258, 392.0: 0, 460.0: 13}
   one setting for every F0: 0 []
-  no path: nothing at F0 [392.0, 460.0]
+  no path: nothing at F0 [392.0]
 
-chest: settings per F0 {150.0: 727, 176.0: 969, 206.6: 769, 242.5: 718, 284.6: 648, 334.0: 390, 392.0: 51, 460.0: 61}
-  one setting for every F0: 4 [(np.float64(700.0), np.float64(0.55), np.float64(0.8), np.float64(0.0), np.float64(0.35)), (np.float64(700.0), np.float64(0.65), np.float64(0.684), np.float64(0.05), np.float64(0.35)), (np.float64(700.0), np.float64(0.65), np.float64(0.95), np.float64(0.0), np.float64(0.35)), (np.float64(1100.0), np.float64(0.65), np.float64(0.684), np.float64(0.0), np.float64(0.455))]
+chest: settings per F0 {150.0: 913, 176.0: 1110, 206.6: 923, 242.5: 886, 284.6: 780, 334.0: 504, 392.0: 76, 460.0: 137}
+  one setting for every F0: 30 [(np.float64(700.0), np.float64(0.45), np.float64(0.4), np.float64(0.0), np.float64(0.35)), (np.float64(700.0), np.float64(0.45), np.float64(0.52), np.float64(0.0), np.float64(0.35)), (np.float64(700.0), np.float64(0.45), np.float64(0.6), np.float64(0.0), np.float64(0.35)), (np.float64(700.0), np.float64(0.55), np.float64(0.4), np.float64(0.05), np.float64(0.35)), (np.float64(700.0), np.float64(0.55), np.float64(0.52), np.float64(0.0), np.float64(0.25))]
   path (total change 0 grid steps):
-       150 Hz  p 700  lca 0.55  ia 0.8  pca 0  ta 0.35
-       176 Hz  p 700  lca 0.55  ia 0.8  pca 0  ta 0.35
-     206.6 Hz  p 700  lca 0.55  ia 0.8  pca 0  ta 0.35
-     242.5 Hz  p 700  lca 0.55  ia 0.8  pca 0  ta 0.35
-     284.6 Hz  p 700  lca 0.55  ia 0.8  pca 0  ta 0.35
-       334 Hz  p 700  lca 0.55  ia 0.8  pca 0  ta 0.35
-       392 Hz  p 700  lca 0.55  ia 0.8  pca 0  ta 0.35
-       460 Hz  p 700  lca 0.55  ia 0.8  pca 0  ta 0.35
+       150 Hz  p 700  lca 0.45  ia 0.4  pca 0  ta 0.35
+       176 Hz  p 700  lca 0.45  ia 0.4  pca 0  ta 0.35
+     206.6 Hz  p 700  lca 0.45  ia 0.4  pca 0  ta 0.35
+     242.5 Hz  p 700  lca 0.45  ia 0.4  pca 0  ta 0.35
+     284.6 Hz  p 700  lca 0.45  ia 0.4  pca 0  ta 0.35
+       334 Hz  p 700  lca 0.45  ia 0.4  pca 0  ta 0.35
+       392 Hz  p 700  lca 0.45  ia 0.4  pca 0  ta 0.35
+       460 Hz  p 700  lca 0.45  ia 0.4  pca 0  ta 0.35
 
 chest or falsetto, margin: settings per F0 {150.0: 686, 176.0: 828, 206.6: 750, 242.5: 632, 284.6: 512, 334.0: 273, 392.0: 25, 460.0: 55}
   one setting for every F0: 11 [(np.float64(1100.0), np.float64(0.55), np.float64(0.52), np.float64(0.0), np.float64(0.35)), (np.float64(1100.0), np.float64(0.55), np.float64(0.6), np.float64(0.0), np.float64(0.35)), (np.float64(1100.0), np.float64(0.65), np.float64(0.4), np.float64(0.0), np.float64(0.25)), (np.float64(1100.0), np.float64(0.65), np.float64(0.4), np.float64(0.0), np.float64(0.35)), (np.float64(1100.0), np.float64(0.65), np.float64(0.4), np.float64(0.05), np.float64(0.35))]
@@ -91,6 +91,6 @@ chest or falsetto, margin: settings per F0 {150.0: 686, 176.0: 828, 206.6: 750, 
        334 Hz  p 1100  lca 0.55  ia 0.52  pca 0  ta 0.35
        392 Hz  p 1100  lca 0.55  ia 0.52  pca 0  ta 0.35
        460 Hz  p 1100  lca 0.55  ia 0.52  pca 0  ta 0.35
-/a/ chest share per F0: 34 41 30 28 26 18 4 3
-/i/ chest share per F0: 40 41 42 33 27 19 3 7
-/u/ chest share per F0: 41 42 39 32 27 20 8 7
+/a/ chest share per F0: 38 45 36 35 32 24 7 7
+/i/ chest share per F0: 51 46 43 40 33 20 5 8
+/u/ chest share per F0: 49 44 41 38 32 22 11 7

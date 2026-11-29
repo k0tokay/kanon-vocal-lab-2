@@ -28,8 +28,9 @@ SENTENCES = [("read", "あーーーーー"), ("read", "いーーーーー"), ("r
 BORDERS = {"off": [("ac", "ac_off", -1), ("voiced", "voiced_off", -1)],
            "break": [("alt", "alt_break", 1), ("shr", "shr_break", 1)],
            "breathy": [("dcmin", "dc_breathy", 1), ("hnr", "hnr_breathy", -1)],
-           "falsetto": [("cqf", "cqf_chest", -1), ("h1h2", "h1h2_chest", 1)],
-           "chest": [("cqf", "cqf_chest", 1), ("h1h2", "h1h2_chest", -1)]}
+           "falsetto": [("chestness", "chestness", -1), ("cqf", "cqf_chest", -1)],
+           "chest": [("chestness", "chestness", 1), ("cqf", "cqf_chest", -1)]}
+TH = dict(S.TH, chestness=0.5)
 # (pressure Pa, LCA, IA, PCA, TA): chest at every F0 step, all vowels (space_paths.py)
 PATHS = {"P1": (1100, .65, .684, 0, .455), "P2": (700, .55, .8, 0, .35),
          # between: P1 sounded lively, P2 pressed (user); the best of space_dense.MIDDLE
@@ -62,11 +63,11 @@ def pick(d, lab):
         dist = sum((z[m][idx] - med[m]) ** 2 for m in TYPICAL)
         picks = [("typical", idx[np.argmin(dist)])]
         for m, t, side in BORDERS[l]:
-            margin = side * (d[m][idx] - S.TH[t])
+            margin = side * (d[m][idx] - TH[t])
             margin = np.where(margin >= 0, margin, np.inf) / (np.std(d[m]) + 1e-9)
             j = idx[np.argmin(margin)]
             if np.isfinite(margin.min()) and j not in [p for _, p in picks]:
-                picks.append((f"near {m} {S.TH[t]:g}", j))
+                picks.append((f"near {m} {TH[t]:g}", j))
             if len(picks) == 3:
                 break
         chosen += [(l, why, i) for why, i in picks]
@@ -103,6 +104,7 @@ def main():
     from space_paths import on_grid
     d = on_grid(S.load())
     lab = S.label(d)
+    d["chestness"] = S.chestness(d)
     chosen = pick(d, lab)
     SPK_DIR.mkdir(parents=True, exist_ok=True)
     WAV_DIR.mkdir(parents=True, exist_ok=True)

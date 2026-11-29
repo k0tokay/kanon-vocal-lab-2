@@ -24,6 +24,8 @@ KEYS = ["h1h2", "hnr", "cpp"]
 def synth(f0):
     OUT.mkdir(parents=True, exist_ok=True)
     pts = list(itertools.product(["a"], [f0], S.P, S.LCA, S.IA, S.PCA, S.TA))
+    if all((OUT / f"{S.key(p)}.wav").exists() for p in pts):      # made before: reuse
+        return pts
     procs = []
     for k in range(8):
         part = pts[k::8]
