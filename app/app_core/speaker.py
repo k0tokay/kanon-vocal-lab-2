@@ -46,6 +46,9 @@ Address = tuple
 
 STATUS_LEVELS = ("todo", "wip", "done")  # 未整備, 調整中, 整備済み; "todo" is the default
 
+# VTL's glottis models, in the order the screen lists them. A speaker file may hold others
+# (a model added to VTL in this fork, e.g. a TBCM with a higher-level control): they are read,
+# listed after these and edited the same way (static parameters and shapes by name).
 GLOTTIS_MODELS = (
     "Geometric glottis 2025",
     "Geometric glottis 2019",
@@ -249,7 +252,8 @@ class Speaker:
         for m in self.glottis_models.values():
             if m.selected:
                 return m
-        return self.glottis_models[GLOTTIS_MODELS[0]]
+        known = [t for t in GLOTTIS_MODELS if t in self.glottis_models]
+        return self.glottis_models[known[0] if known else next(iter(self.glottis_models))]
 
     # -- addressed values ---------------------------------------------------
 

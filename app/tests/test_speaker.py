@@ -1,4 +1,5 @@
 import difflib
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -88,3 +89,33 @@ class ReadByVTL(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UnknownGlottisModel(unittest.TestCase):
+    """A glottis model VTL's four do not name (a model added to VTL later) is read, selected
+    and edited like the others."""
+
+    def test_new_model_type(self):
+        from app_core.project import Project
+        text = read_text(KANON)
+        a = text.index('<glottis_model type="Triangular body-cover glottis"')
+        b = text.index("</glottis_model>", a) + len("</glottis_model>")
+        model = text[a:b].replace('type="Triangular body-cover glottis" selected="1"', 'type="TBCM high level" selected="0"')
+        text = text[:b] + "\n    " + model + text[b:]
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d)
+        f = d / "new-model.speaker"
+        f.write_text(text, encoding="utf-8", newline="")
+        p = Project()
+        p.open_speaker(f, "s")
+        sp = p.speakers["s"]
+        self.assertIn("TBCM high level", sp.glottis_models)
+        self.assertIn("TBCM high level", [m["type"] for m in sp.to_json()["glottis"]["models"]])
+        p.call("glottis.select_model", {"speaker": "s", "model": "TBCM high level"})
+        self.assertEqual(sp.selected_glottis.type, "TBCM high level")
+        abbr = sp.glottis_models["TBCM high level"].to_json()["static"][0]["abbr"]
+        p.call("glottis.set_static", {"speaker": "s", "model": "TBCM high level", "param": abbr, "value": 0.0})
+        self.assertIn(("glottis_static", "TBCM high level", abbr), p.edited("s"))
+        p.undo()
+        p.undo()
+        self.assertEqual(sp.text(), text)

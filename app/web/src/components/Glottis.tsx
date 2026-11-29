@@ -25,7 +25,7 @@ export function ModelList({ t }: { t: T }) {
   const selEdited = c.isEdited(w.speaker!, ["glottis_selected"]);
   return (
     <div className="list">
-      {GLOTTIS_MODELS.map((m) => {
+      {[...GLOTTIS_MODELS, ...sp.glottis.models.map((x) => x.type).filter((x) => !GLOTTIS_MODELS.includes(x))].map((m) => {
         const has = sp.glottis.models.some((x) => x.type === m);
         const sel = sp.glottis.selected === m;
         return (
