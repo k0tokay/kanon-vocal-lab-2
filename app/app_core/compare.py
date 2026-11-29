@@ -4,8 +4,10 @@ A *compare* (`.compare.json`) holds:
 
 - `sentences`: the reference set, the same sentences every time (by default 5 read
   and 5 conversational ones), so versions of a speaker are heard on the same set;
-- `conditions`: what is compared, each a speaker file and generation settings
-  (F0 model, rate, mean and range of the pitch);
+- `conditions`: what is compared, each either a speaker file and generation settings
+  (F0 model, rate, mean and range of the pitch), or an audio file per sentence
+  (`kind: "audio"`: recordings, corpora, experiment outputs; played and measured,
+  never synthesized; see `compare_file`, which experiment scripts write them with);
 - `rounds`: blind tests. A round plays the conditions of one sentence under hidden
   labels in a shuffled order; each gets a score from 1 (far) to 5 (as intended)
   and a comment; then the labels are revealed. Only revealed rounds count.
@@ -33,6 +35,7 @@ from typing import Any
 import numpy as np
 
 from . import speak
+from .compare_file import read_wav, wav_bytes, write_compare  # noqa: F401  (write_compare: for scripts)
 from .speaker import Speaker
 
 COMPARE_VERSION = 1
@@ -64,6 +67,18 @@ def new_condition(cid: str, speaker_path: str | Path) -> dict:
             "settings": {k: speak.SETTINGS[k] for k in COND_SETTINGS}}
 
 
+def is_audio(cond: dict) -> bool:
+    return cond.get("kind") == "audio"
+
+
+def audio_files(folder: str | Path, sentence_ids: list[str]) -> dict[str, str]:
+    """The `<sentence id>.wav` files of a folder, by sentence id (absolute paths)."""
+    d = Path(folder).expanduser().resolve()
+    if not d.is_dir():
+        raise KeyError(f"no folder {str(d)!r}")
+    return {sid: str(d / f"{sid}.wav") for sid in sentence_ids if (d / f"{sid}.wav").is_file()}
+
+
 def default_sentences() -> list[dict]:
     out, n = [], {}
     for g, text in REFERENCE_SET:
@@ -85,9 +100,16 @@ class Compare:
         self.conditions: list[dict] = copy.deepcopy(data.get("conditions") or [])
         self.rounds: list[dict] = copy.deepcopy(data.get("rounds") or [])
         base = self.path.resolve().parent if self.path else Path.cwd()
+
+        def absolute(f: str) -> str:
+            p = Path(f).expanduser()
+            return str(p if p.is_absolute() else (base / p).resolve())
         for c in self.conditions:  # paths in the file are relative to it
-            p = Path(c["speaker"]).expanduser()
-            c["speaker"] = str(p if p.is_absolute() else (base / p).resolve())
+            if is_audio(c):
+                c["name"] = str(c.get("name") or c["id"])
+                c["files"] = {str(k): absolute(f) for k, f in (c.get("files") or {}).items()}
+                continue
+            c["speaker"] = absolute(c["speaker"])
             got = c.get("settings") or {}  # settings no longer made (the glottis control) are dropped
             c["settings"] = {k: got.get(k, speak.SETTINGS[k]) for k in COND_SETTINGS}
 
@@ -102,13 +124,18 @@ class Compare:
         from .names import APP_ID
         f = path or self.path
         base = Path(f).resolve().parent if f else Path.cwd()
+        def rel(f: str) -> str:
+            try:
+                return os.path.relpath(f, base)
+            except ValueError:  # another drive
+                return f
         conds = []
         for c in self.conditions:
             c = copy.deepcopy(c)
-            try:
-                c["speaker"] = os.path.relpath(c["speaker"], base)
-            except ValueError:  # another drive
-                pass
+            if is_audio(c):
+                c["files"] = {k: rel(f) for k, f in c["files"].items()}
+            else:
+                c["speaker"] = rel(c["speaker"])
             conds.append(c)
         return json.dumps({"kind": "compare", "version": COMPARE_VERSION, "app": APP_ID,
                            "sentences": self.sentences, "conditions": conds, "rounds": self.rounds},
@@ -285,6 +312,120 @@ def formants_of(sp: Speaker) -> dict:
         if len(fs) > k and math.isfinite(fs[k]):
             out[key] = round(float(fs[k]))
     return out
+
+
+# ---------------------------------------------------------------------------
+# Audio-file conditions: measured from the sound (display only)
+
+
+class AudioFiles:
+    """Sounds and measurements of audio files, kept while the file is unchanged."""
+
+    def __init__(self, size: int = 64):
+        self.size = size
+        self.items: dict[tuple[str, float], dict] = {}
+
+    def get(self, path: str | Path) -> dict:
+        p = str(Path(path).resolve())
+        k = (p, os.path.getmtime(p))
+        if k not in self.items:
+            x, sr = read_wav(p)
+            self.items[k] = {"x": x, "sr": sr, "key": hashlib.sha256(f"{k}".encode()).hexdigest()}
+            while len(self.items) > self.size:
+                self.items.pop(next(iter(self.items)))
+        return self.items[k]
+
+
+AUDIO_FILES = AudioFiles()
+
+
+def audio_file(cond: dict, sentence: dict) -> str:
+    f = cond["files"].get(sentence["id"])
+    if not f:
+        raise FileNotFoundError(f"{cond['name']}: no audio file for {sentence['id']}")
+    if not Path(f).is_file():
+        raise FileNotFoundError(f"no file {f}")
+    return f
+
+
+def f0_track(x: np.ndarray, sr: int, step: float = 0.005) -> np.ndarray:
+    """F0 [Hz] every `step` s, 0 where unvoiced: WORLD's Harvest when pyworld is
+    installed, else a plain normalized autocorrelation."""
+    try:
+        import pyworld
+        f0, _ = pyworld.harvest(np.ascontiguousarray(x, np.float64), sr, f0_floor=70.0, f0_ceil=800.0,
+                                frame_period=step * 1000)
+        return np.asarray(f0, float)
+    except ImportError:
+        pass
+    hop, win = int(sr * step), int(sr * 0.04)
+    lo, hi = int(sr / 800), int(sr / 70)
+    out = np.zeros(int(len(x) / hop) + 1)
+    top = np.max(np.abs(x)) if len(x) else 0.0
+    for i in range(len(out)):
+        a = i * hop - win // 2
+        seg = x[max(0, a):a + win]
+        if len(seg) < win or np.max(np.abs(seg)) < top * 0.03:
+            continue
+        seg = seg - seg.mean()
+        r = np.correlate(seg, seg, "full")[win - 1:]
+        if r[0] <= 0:
+            continue
+        r = r / r[0]
+        k = lo + int(np.argmax(r[lo:hi]))
+        if r[k] > 0.5:
+            out[i] = sr / k
+    return out
+
+
+def audio_view(cond: dict, sentence: dict) -> dict:
+    """What the compare workspace draws of an audio file: no segments, the F0
+    measured from the sound, and the measurements (F0 mean and range; the speech
+    rate with the moras of the sentence's text over the time with sound)."""
+    a = AUDIO_FILES.get(audio_file(cond, sentence))
+    if "view" not in a:
+        x, sr = a["x"], a["sr"]
+        f0 = f0_track(x, sr)
+        voiced = f0 > 0
+        out: dict = {}
+        if voiced.any():
+            st = 12 * np.log2(f0[voiced])
+            out["f0_mean"] = round(float(2 ** (st.mean() / 12)), 1)
+            out["f0_range"] = round(float(np.percentile(st, 95) - np.percentile(st, 5)), 2)
+        try:
+            inter = speak.intermediate_cached(speak.new_sentence("audio", sentence["text"]))
+            moras = sum(isinstance(u, speak.Mora) for u in inter.units)
+        except ValueError:
+            moras = 0
+        speaking = sounding_time(x, sr)
+        out |= {"moras": moras, "rate": round(moras / max(speaking, 1e-6), 2)}
+        a["view"] = {"duration": len(x) / sr, "segments": [],
+                     "f0": {"step": 0.005, "voiced": voiced.astype(int).tolist(),
+                            "curve": np.round(f0, 1).tolist(), "source": "file"},
+                     "measure": out}
+    return a["view"] | {"speaker": None, "name": cond["name"]}
+
+
+def sounding_time(x: np.ndarray, sr: int, pause: float = 0.15) -> float:
+    """Seconds with sound: 10 ms blocks within 40 dB of the loudest, without the
+    silence before, after, and pauses of `pause` s or more."""
+    n = int(sr * 0.01)
+    if len(x) < n:
+        return 0.0
+    e = (x[: len(x) // n * n].reshape(-1, n) ** 2).mean(1)
+    on = e > e.max() * 1e-4
+    idx = np.flatnonzero(on)
+    if not len(idx):
+        return 0.0
+    on = on[idx[0]: idx[-1] + 1]
+    off, run = 0, 0
+    for v in list(on) + [True]:
+        if v:
+            off += run if run * 0.01 >= pause else 0
+            run = 0
+        else:
+            run += 1
+    return (len(on) - off) * 0.01
 
 
 def file_sha256(path: str | Path) -> str | None:

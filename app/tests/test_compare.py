@@ -186,3 +186,84 @@ class CompareSoundTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _tone(f0: float, dur: float = 0.8, sr: int = 16000):
+    """A voiced-like sound: a pulse train through a decaying resonance, with 0.2 s of silence each side."""
+    import numpy as np
+    t = np.arange(int(dur * sr)) / sr
+    x = np.sign(np.sin(2 * np.pi * f0 * t)) * 0.3 + 0.1 * np.sin(2 * np.pi * 3 * f0 * t)
+    z = np.zeros(int(0.2 * sr))
+    return np.concatenate([z, x, z]), sr
+
+
+class AudioConditionTest(unittest.TestCase):
+    """Audio-file conditions: written by `compare_file.write_compare` (relative paths),
+    opened, measured from the sound, played from the file, added from a folder."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.kanon = self.dir / "kanon.speaker"
+        shutil.copy(KANON, self.kanon)
+
+    def write(self):
+        from app_core.compare_file import write_compare
+        rec = self.dir / "rec"
+        rec.mkdir()
+        from app_core.compare_file import write_wav
+        write_wav(rec / "a.wav", *_tone(200))
+        return write_compare(self.dir / "exp" / "listen.compare.json",
+                             ["あいうえお。", ("talk", "かきくけこ。")],
+                             [{"speaker": self.kanon, "settings": {"rate": 1.2}},
+                              {"name": "recording", "files": [rec / "a.wav"]},
+                              {"name": "output", "audio": {"t1": _tone(300)}}])
+
+    def test_write_and_open(self):
+        f = self.write()
+        data = json.loads(f.read_text(encoding="utf-8"))
+        self.assertEqual([s["id"] for s in data["sentences"]], ["r1", "t1"])
+        a, b, c = data["conditions"]
+        self.assertEqual((a["id"], a["speaker"]), ("A", "../kanon.speaker"))
+        self.assertEqual((b["kind"], b["name"], b["files"]), ("audio", "recording", {"r1": "../rec/a.wav"}))
+        self.assertEqual(c["files"], {"t1": "listen.audio/C/t1.wav"})
+        self.assertTrue((f.parent / c["files"]["t1"]).is_file())
+        cmp = cm.Compare.load(f)
+        self.assertEqual(cmp.condition("B")["files"]["r1"], str((self.dir / "rec" / "a.wav").resolve()))
+        self.assertEqual(cmp.condition("A")["settings"]["rate"], 1.2)
+        self.assertEqual(json.loads(cmp.text())["conditions"][1:], data["conditions"][1:])  # round trip
+
+    def test_standalone_import(self):
+        import subprocess
+        import sys
+        app = Path(__file__).resolve().parents[1]
+        out = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); "
+                              "import app_core.compare_file; print(sorted(m for m in sys.modules if m.startswith('app_core')))",
+                              str(app)], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(out.strip(), "['app_core', 'app_core.compare_file']")
+
+    def test_view_sound_and_ops(self):
+        p = Project()
+        c = p.open_compare(self.write())
+        view = handle(p, {"kind": "compare_view", "compare": c, "condition": "B", "sentence": "r1"})
+        self.assertEqual(view["segments"], [])
+        self.assertAlmostEqual(view["duration"], 1.2, places=2)
+        self.assertAlmostEqual(view["measure"]["f0_mean"], 200, delta=5)
+        self.assertGreater(view["measure"]["rate"], 4)  # 5 moras over 0.8 s
+        self.assertIn("error", handle(p, {"kind": "compare_view", "compare": c, "condition": "B", "sentence": "t1"}))
+        s = handle(p, {"kind": "compare_sound", "compare": c, "condition": "C", "sentence": "t1"})
+        self.assertEqual(s["sampling_rate"], 16000)
+        self.assertTrue(SCORE.wav(s["key"]).startswith(b"RIFF"))
+        # from a folder of <sentence id>.wav
+        cid = p.call("compare.add_condition", {"compare": c, "audio": str(self.dir / "exp" / "listen.audio" / "C")})
+        cond = p.compares[c].condition(cid)
+        self.assertEqual((cond["name"], list(cond["files"])), ("C", ["t1"]))
+        p.call("compare.set_condition", {"compare": c, "condition": cid, "key": "name", "value": "again"})
+        self.assertEqual(p.compares[c].condition(cid)["name"], "again")
+        with self.assertRaises(KeyError):
+            p.call("compare.set_condition", {"compare": c, "condition": cid, "key": "rate", "value": 1.5})
+        with self.assertRaises(ValueError):
+            p.call("compare.add_condition", {"compare": c, "audio": str(self.dir)})  # no r1.wav or t1.wav
+        p.undo()
+        p.undo()
+        self.assertEqual([x["id"] for x in p.compares[c].conditions], ["A", "B", "C"])

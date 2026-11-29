@@ -1,7 +1,8 @@
 """Operations on compares (`compare.*`): conditions, the reference sentences and
 blind rounds. Each sets one whole list of the compare (see `compare.Compare`).
 
-- `compare.add_condition`, `.delete_condition`, `.set_condition` (a setting or the speaker);
+- `compare.add_condition` (a speaker, or a folder of audio files), `.delete_condition`,
+  `.set_condition` (a setting or the speaker; of an audio-file condition, its name or folder);
 - `compare.add_sentence`, `.delete_sentence`, `.set_sentence_text`;
 - `compare.start_round` (a blind round on a sentence: the order is shuffled here,
   so undo and redo bring back the same order), `.score`, `.comment`, `.reveal`,
@@ -36,16 +37,32 @@ def _cond_path(ctx: Context, speaker: str) -> str:
 
 
 @operator("compare.add_condition", "Add condition")
-def add_condition(ctx: Context, compare: str, speaker: str, settings: dict | None = None) -> str:
+def add_condition(ctx: Context, compare: str, speaker: str | None = None, settings: dict | None = None,
+                  audio: str | None = None, name: str | None = None) -> str:
     """A condition: `speaker` (an open speaker's id or a `.speaker` file) with the
-    default settings and `settings` over them. Returns its id (the next free letter)."""
+    default settings and `settings` over them; or `audio`, a folder of audio files
+    (`<sentence id>.wav`), named `name` (else the folder's name). Returns its id
+    (the next free letter)."""
     cmp = ctx.project.compares[compare]
     cid = cmp.free_condition_id()
-    c = cm.new_condition(cid, _cond_path(ctx, speaker))
-    for k, v in (settings or {}).items():
-        c["settings"][k] = _setting(k, v)
+    if audio is not None:
+        c = {"id": cid, "kind": "audio", "name": str(name or Path(audio).expanduser().resolve().name),
+             "files": _audio(cmp, audio)}
+    elif speaker is not None:
+        c = cm.new_condition(cid, _cond_path(ctx, speaker))
+        for k, v in (settings or {}).items():
+            c["settings"][k] = _setting(k, v)
+    else:
+        raise ValueError("give a speaker or a folder of audio files")
     ctx.set(compare, ("conditions",), _list(ctx, compare, "conditions") + [c])
     return cid
+
+
+def _audio(cmp: cm.Compare, folder: str) -> dict[str, str]:
+    files = cm.audio_files(folder, [s["id"] for s in cmp.sentences])
+    if not files:
+        raise ValueError(f"no <sentence id>.wav in {folder} (e.g. r1.wav)")
+    return files
 
 
 @operator("compare.delete_condition", "Delete condition")
@@ -72,12 +89,21 @@ def _setting(key: str, value):
 @operator("compare.set_condition", "Set condition")
 def set_condition(ctx: Context, compare: str, condition: str, key: str, value) -> object:
     """One setting of a condition (f0, rate, mean, range), or its speaker ("speaker":
-    an open speaker's id or a `.speaker` file)."""
+    an open speaker's id or a `.speaker` file). Of an audio-file condition: "name",
+    or "folder" (its files read again from a folder)."""
     conds = _list(ctx, compare, "conditions")
     c = next((x for x in conds if x["id"] == condition), None)
     if c is None:
         raise KeyError(f"no condition {condition!r}")
-    if key == "speaker":
+    if cm.is_audio(c):
+        if key == "name":
+            value = c["name"] = str(value).strip() or c["id"]
+        elif key == "folder":
+            c["files"] = _audio(ctx.project.compares[compare], str(value))
+            value = str(Path(str(value)).expanduser().resolve())
+        else:
+            raise KeyError(f"an audio-file condition has a name and a folder, not {key!r}")
+    elif key == "speaker":
         value = c["speaker"] = _cond_path(ctx, str(value))
     else:
         value = c["settings"][key] = _setting(key, value)

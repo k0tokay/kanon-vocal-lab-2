@@ -210,6 +210,8 @@ class Project:
         written = []
         res = cmp.results()
         for c in cmp.conditions:
+            if cm.is_audio(c):
+                continue
             r = res.get(c["id"])
             p = Path(c["speaker"])
             if not r or not r["n"] or PROTECTED.search(p.name) or not p.is_file():

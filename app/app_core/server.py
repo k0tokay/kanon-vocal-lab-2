@@ -30,7 +30,8 @@ HTTP
     POST /api/open_compare {path}          open a `.compare.json` (conditions heard side by side)
     POST /api/compare_view {compare, condition, sentence} -> segments, F0, measurements
                         (no synthesis: from the intermediate layer, and the tract's formants)
-    POST /api/compare_sound {compare, condition, sentence} -> as score_sound, without the
+    POST /api/compare_sound {compare, condition, sentence} -> as score_sound (an audio-file
+                                           condition: its file), without the
                         spectrogram (each condition and sentence is a slot of its own)
     POST /api/sustained {speaker, shape | params, glottis_shape?, duration?}  -> audio/wav (a held vowel)
     POST /api/glottis_wave {speaker, tract_shape, glottis_shape, duration?}
@@ -117,7 +118,7 @@ def handle(project: Project, msg: dict):
     if kind == "compare_view":
         return compare_view(project, msg)
     if kind == "compare_sound":
-        v = dict(SCORE.sound(project, msg)[1])
+        v = dict(SCORE.audio(project, msg)[1] if SCORE.is_audio(project, msg) else SCORE.sound(project, msg)[1])
         v.pop("spectrogram", None)
         return v
     if kind == "open_talk_score":
@@ -226,6 +227,11 @@ def compare_view(project: Project, req: dict) -> dict:
     from . import compare as cm
     c = project.compares[req["compare"]]
     cond, sent = c.condition(req["condition"]), c.sentence(req["sentence"])
+    if cm.is_audio(cond):
+        try:
+            return cm.audio_view(cond, sent)
+        except (OSError, ValueError, EOFError) as e:  # no file, or not a WAV read here
+            return {"error": str(e)}
     sp, open_id = cm.speaker_of(project, cond)
     s = cm.sentence_input(c, cond, sent)
     try:
@@ -356,6 +362,23 @@ class ScoreWork:
             out = (wav_bytes(x * SCORE_GAIN, sr), sound_view(x, sr) | {"key": k})
             self._put(self.sounds, k, out)
             return out
+
+    @staticmethod
+    def is_audio(project: Project, req: dict) -> bool:
+        from . import compare as cm
+        return cm.is_audio(project.compares[req["compare"]].condition(req["condition"]))
+
+    def audio(self, project: Project, req: dict) -> tuple[bytes, dict]:
+        """A compare's audio-file condition: the file as it is (played from here like
+        a synthesized sound)."""
+        from . import compare as cm
+        c = project.compares[req["compare"]]
+        a = cm.AUDIO_FILES.get(cm.audio_file(c.condition(req["condition"]), c.sentence(req["sentence"])))
+        k = a["key"]
+        if k not in self.sounds:
+            self._put(self.sounds, k, (cm.wav_bytes(a["x"], a["sr"]), sound_view(a["x"], a["sr"]) | {"key": k}))
+        self.sounds.move_to_end(k)
+        return self.sounds[k]
 
     def wav(self, k: str) -> bytes | None:
         v = self.sounds.get(k)
