@@ -556,7 +556,7 @@ CT を固定した定常母音(CT 0–1 × TA .455/.53 × 肺圧 500–1600 Pa �
 
 ### 結果
 
-地図：[results/space/](results/space/)．`map-<母音>-ia<IA>-pca<PCA>.png` は行が肺圧，列が F0，各マスが TA(横)× LCA(縦)．`comp-*.png` は 2 軸の割合(他の軸はまとめる)．数表は [paths.txt](results/space/paths.txt)．
+地図：[results/space/](results/space/)．`map-<母音>-ia<IA>-pca<PCA>.png` は行が肺圧，列が F0，各マスが TA(横)× LCA(縦)．`grad-*.png` は同じ配置で，地声と裏声を 1 本の濃淡にしたもの(地声らしさ = cqf と H1−H2 の余裕の小さい方のシグモイド．閾値で 0.5．`space.chestness`)．丸は P1，P2．`comp-*.png` は 2 軸の割合(他の軸はまとめる)．数表は [paths.txt](results/space/paths.txt)．
 
 **補償(予想の確かめ)**
 

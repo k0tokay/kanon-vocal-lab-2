@@ -4,6 +4,8 @@
 
 map-<vowel>-ia<IA>-pca<PCA>.png : rows = lung pressure, columns = F0; each cell TA (x) x LCA (y),
                                    colour = label.
+grad-<vowel>-ia<IA>-pca<PCA>.png: as map-*, with chest and falsetto as one scale (space.chestness);
+                                   circles = the chest paths P1, P2 where their IA and pressure match.
 comp-*.png                      : share of chest (no break) over two axes, all other axes pooled;
                                    a diagonal ridge = the two axes compensate each other.
 """
@@ -13,7 +15,7 @@ import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.colors import ListedColormap
+from matplotlib.colors import ListedColormap, LinearSegmentedColormap
 import space as S
 
 HERE = Path(__file__).resolve().parent
@@ -51,6 +53,51 @@ def label_map(d, lab, vowel, ia, pca):
     fig.suptitle(f"/{vowel}/  IA {ia:g}  PCA {pca:g}", y=.995, x=.02, ha="left", fontsize=10)
     fig.tight_layout(rect=(0, 0, 1, .96))
     fig.savefig(RES / f"map-{vowel}-ia{ia:g}-pca{pca:g}.png", dpi=90)
+    plt.close(fig)
+
+
+GRAD = LinearSegmentedColormap.from_list("register", [COL["falsetto"], "#f2f2f2", COL["chest"]])
+# chest paths drawn on the maps: (pressure, LCA, IA, PCA, TA)
+MARKS = {"P1": (1100, .65, .684, 0, .455), "P2": (700, .55, .8, 0, .35)}
+
+
+def grad_map(d, lab, ch, vowel, ia, pca):
+    """As label_map, but chest and falsetto as one scale of chestness (0 falsetto .. 1 chest);
+    the other labels keep their colours."""
+    fig, axs = plt.subplots(len(S.P), len(S.F0), figsize=(2 * len(S.F0), 2 * len(S.P)), sharex=True, sharey=True)
+    for r, p in enumerate(S.P[::-1]):
+        for c, f0 in enumerate(S.F0):
+            sel = (d["vowel"] == vowel) & (d["f0"] == f0) & (d["p"] == p) & (d["ia"] == ia) & (d["pca"] == pca)
+            rgb = np.ones((len(S.LCA), len(S.TA), 3))
+            for i in np.flatnonzero(sel):
+                y, x = S.LCA.index(d["lca"][i]), S.TA.index(d["ta"][i])
+                if lab[i] in ("chest", "falsetto"):
+                    rgb[y, x] = GRAD(ch[i])[:3]
+                else:
+                    rgb[y, x] = matplotlib.colors.to_rgb(COL[lab[i]])
+            ax = axs[r, c]
+            ax.imshow(rgb, origin="lower", extent=(-.5, len(S.TA) - .5, -.5, len(S.LCA) - .5))
+            for name, (mp, ml, mi, mc, mt) in MARKS.items():
+                if (mp, mi, mc) == (p, ia, pca):
+                    ax.plot(S.TA.index(mt), S.LCA.index(ml), "o", mfc="none", mec="k", ms=9)
+                    ax.text(S.TA.index(mt) + .35, S.LCA.index(ml) + .2, name, fontsize=7)
+            ax.set_xticks(range(len(S.TA)), [f"{t:g}" for t in S.TA], fontsize=6, rotation=90)
+            ax.set_yticks(range(len(S.LCA)), [f"{t:g}" for t in S.LCA], fontsize=6)
+            if r == 0:
+                ax.set_title(f"{f0:g} Hz", fontsize=9)
+            if c == 0:
+                ax.set_ylabel(f"{p} Pa\nLCA", fontsize=8)
+            if r == len(S.P) - 1:
+                ax.set_xlabel("TA", fontsize=8)
+    handles = [plt.Rectangle((0, 0), 1, 1, color=COL[l]) for l in ("off", "break", "breathy")]
+    fig.legend(handles, ["off", "break", "breathy"], loc="upper right", ncol=3, fontsize=9)
+    sm = plt.cm.ScalarMappable(cmap=GRAD, norm=plt.Normalize(0, 1))
+    cax = fig.add_axes((.35, .965, .25, .012))
+    fig.colorbar(sm, cax=cax, orientation="horizontal", ticks=[0, .5, 1])
+    cax.set_xticklabels(["falsetto", "threshold", "chest"], fontsize=8)
+    fig.suptitle(f"/{vowel}/  IA {ia:g}  PCA {pca:g}  (chestness)", y=.995, x=.02, ha="left", fontsize=10)
+    fig.tight_layout(rect=(0, 0, 1, .95))
+    fig.savefig(RES / f"grad-{vowel}-ia{ia:g}-pca{pca:g}.png", dpi=90)
     plt.close(fig)
 
 
@@ -96,6 +143,10 @@ def main():
         for v in S.VOWELS:
             label_map(d, lab, v, ia, 0)
     label_map(d, lab, "a", .684, .05)
+    ch = S.chestness(d)
+    for v in S.VOWELS:
+        for ia in (.684, .80):
+            grad_map(d, lab, ch, v, ia, 0)
     for x, y in [("f0", "p"), ("p", "lca"), ("pca", "lca"), ("ta", "lca"), ("ia", "lca"), ("f0", "ta")]:
         comp_map(d, lab, x, y, f"{x}-{y}")
     print(len(lab), "points")

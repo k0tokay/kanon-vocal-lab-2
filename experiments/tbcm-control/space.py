@@ -115,6 +115,17 @@ def label(d, th=TH):
     return lab
 
 
+CHEST_SCALE = dict(cqf=0.05, h1h2=3.0)      # one unit of margin: cqf 0.05, H1-H2 3 dB
+
+
+def chestness(d, th=TH):
+    """Graded register, 0 (falsetto) .. 1 (chest), 0.5 on the chest threshold: a sigmoid of the
+    smaller of the two margins of the chest test, each in units of CHEST_SCALE."""
+    m = np.minimum((d["cqf"] - th["cqf_chest"]) / CHEST_SCALE["cqf"],
+                   (th["h1h2_chest"] - d["h1h2"]) / CHEST_SCALE["h1h2"])
+    return 1 / (1 + np.exp(-m))
+
+
 FINE_PAIRS = {frozenset(("chest", "break")), frozenset(("chest", "falsetto")), frozenset(("falsetto", "break"))}
 
 
