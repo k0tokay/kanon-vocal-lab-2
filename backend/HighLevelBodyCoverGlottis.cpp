@@ -48,14 +48,38 @@ HighLevelBodyCoverGlottis::HighLevelBodyCoverGlottis()
     { "Consonant width", "consonant_width", "", 1, "", 0.01, 1.0, 0.1, 0.0 },
     // LCA and IA activations added in vowels, with the same sigmoid as the TA rise.
     { "Register LCA rise", "register_lca_rise", "", 100, "%", -1.0, 1.0, 0.0, 0.0 },
-    { "Register IA rise", "register_ia_rise", "", 100, "%", -1.0, 1.0, 0.0, 0.0 }
+    { "Register IA rise", "register_ia_rise", "", 100, "%", -1.0, 1.0, 0.0, 0.0 },
+    // CT from the F0 target by the table below (meant for "F0 control" = 0).
+    { "CT from F0", "ct_from_f0", "", 1, "", 0.0, 1.0, 0.0, 0.0 },
+    // A constant CT instead of the table when >= 0 (for measuring the table).
+    { "CT fixed", "ct_fixed", "", 1, "", -1.0, 1.0, -1.0, 0.0 },
+    // F0 at CT = 0, 0.1, ..., 1 at 800 Pa and TA 0.455 (noygmae-b, ct_sweep.py, /a/ /e/).
+    { "CT table F0 at 0.0", "ct_table_f0_00", "Hz", 1, "Hz", 30.0, 1500.0, 120.8, 0.0 },
+    { "CT table F0 at 0.1", "ct_table_f0_01", "Hz", 1, "Hz", 30.0, 1500.0, 127.1, 0.0 },
+    { "CT table F0 at 0.2", "ct_table_f0_02", "Hz", 1, "Hz", 30.0, 1500.0, 182.5, 0.0 },
+    { "CT table F0 at 0.3", "ct_table_f0_03", "Hz", 1, "Hz", 30.0, 1500.0, 234.8, 0.0 },
+    { "CT table F0 at 0.4", "ct_table_f0_04", "Hz", 1, "Hz", 30.0, 1500.0, 273.4, 0.0 },
+    { "CT table F0 at 0.5", "ct_table_f0_05", "Hz", 1, "Hz", 30.0, 1500.0, 299.0, 0.0 },
+    { "CT table F0 at 0.6", "ct_table_f0_06", "Hz", 1, "Hz", 30.0, 1500.0, 324.1, 0.0 },
+    { "CT table F0 at 0.7", "ct_table_f0_07", "Hz", 1, "Hz", 30.0, 1500.0, 349.0, 0.0 },
+    { "CT table F0 at 0.8", "ct_table_f0_08", "Hz", 1, "Hz", 30.0, 1500.0, 360.2, 0.0 },
+    { "CT table F0 at 0.9", "ct_table_f0_09", "Hz", 1, "Hz", 30.0, 1500.0, 373.2, 0.0 },
+    { "CT table F0 at 1.0", "ct_table_f0_10", "Hz", 1, "Hz", 30.0, 1500.0, 382.3, 0.0 },
+    // log2 F0 rises by exponent*log2(P/800 Pa) + TA slope*(TA - 0.455).
+    { "CT table pressure exponent", "ct_table_pressure_exponent", "", 1, "", -2.0, 2.0, 0.2, 0.0 },
+    { "CT table TA slope", "ct_table_ta_slope", "", 1, "", -4.0, 4.0, 0.24, 0.0 },
+    // d(correction)/dt = gain * dCT/dlog2(F0) * log2(F0/measured) / time constant, in vowels.
+    { "CT feedback gain", "ct_feedback_gain", "", 1, "", 0.0, 4.0, 0.0, 0.0 },
+    { "CT feedback time constant", "ct_feedback_time_constant", "s", 1000, "ms", 0.005, 2.0, 0.15, 0.0 },
+    { "CT feedback limit", "ct_feedback_limit", "", 1, "", 0.0, 1.0, 0.3, 0.0 }
   };
 
   Parameter dp[NUM_HIGH_LEVEL_DERIVED_PARAMS - BodyCoverGlottis::NUM_DERIVED_PARAMS] =
   {
     { "Pressure ratio", "pressure_ratio", "", 1, "", 0.0, 4.0, 0.0, 0.0 },
     { "TA rise", "ta_rise", "", 100, "%", -1.0, 1.0, 0.0, 0.0 },
-    { "Consonant weight", "consonant_weight", "", 1, "", 0.0, 1.0, 0.0, 0.0 }
+    { "Consonant weight", "consonant_weight", "", 1, "", 0.0, 1.0, 0.0, 0.0 },
+    { "CT correction", "ct_correction", "", 1, "", -1.0, 1.0, 0.0, 0.0 }
   };
 
   for (int i = 0; i < N; i++) { sp[i].x = sp[i].neutral; staticParams.push_back(sp[i]); }
@@ -88,6 +112,8 @@ void HighLevelBodyCoverGlottis::resetMotion()
   writtenPressure_dPa = writtenTa = writtenLca = writtenIa = -1.0;
   smoothLogF0 = 0.0;
   taRise = lcaRise = iaRise = 0.0;
+  ctCorrection = 0.0;
+  lastWeight = 0.0;
 }
 
 
@@ -124,6 +150,55 @@ double HighLevelBodyCoverGlottis::getTargetRise(double rise) const
   double h = 0.5*staticParams[REGISTER_HYSTERESIS].x;
   double center = upperRegister ? -h : h;
   return rise / (1.0 + exp(-(st - center) / staticParams[REGISTER_WIDTH].x));
+}
+
+
+/// The table in octaves re 220 Hz, made non-decreasing.
+double HighLevelBodyCoverGlottis::getTableOctaves(int i) const
+{
+  double g = -100.0;
+  for (int k = 0; k <= i; k++)
+  {
+    g = std::max(g + 1e-6, log2(std::max(1.0, staticParams[CT_TABLE_FIRST + k].x) / 220.0));
+  }
+  return g;
+}
+
+
+/// Position of the F0 target in the table, in steps of 0.1 CT (0 to 10).
+double HighLevelBodyCoverGlottis::getTablePosition(double f0, double ta, double pressure_dPa, int &segment) const
+{
+  double l = log2(std::max(1.0, f0) / 220.0) -
+    staticParams[CT_TABLE_PRESSURE_EXPONENT].x*log2(std::max(100.0, pressure_dPa) / 8000.0) -
+    staticParams[CT_TABLE_TA_SLOPE].x*(ta - 0.455);
+  double lo = getTableOctaves(0);
+  segment = 0;
+  if (l <= lo) { return 0.0; }
+  for (int i = 0; i < 10; i++)
+  {
+    double hi = getTableOctaves(i + 1);
+    if (l < hi) { segment = i; return i + (l - lo) / (hi - lo); }
+    lo = hi;
+  }
+  segment = 9;
+  return 10.0;
+}
+
+
+double HighLevelBodyCoverGlottis::getMappedCt(double f0, double ta, double pressure_dPa) const
+{
+  if (staticParams[CT_FIXED].x >= 0.0) { return staticParams[CT_FIXED].x; }
+  int segment;
+  return 0.1*getTablePosition(f0, ta, pressure_dPa, segment);
+}
+
+
+/// d(CT)/d(log2 F0) of the table where the target is, at most 2.
+double HighLevelBodyCoverGlottis::getMapSlope(double f0, double ta, double pressure_dPa) const
+{
+  int i;
+  getTablePosition(f0, ta, pressure_dPa, i);
+  return std::min(2.0, 0.1 / (getTableOctaves(i + 1) - getTableOctaves(i)));
 }
 
 
@@ -165,12 +240,23 @@ void HighLevelBodyCoverGlottis::calcGeometry()
   controlParams[ACT_TA].x = writtenTa;
   controlParams[ACT_LCA].x = writtenLca;
   controlParams[ACT_IA].x = writtenIa;
+  if (staticParams[CT_FROM_F0].x >= 0.5)
+  {
+    // Flutter as in the F0 control (Klatt and Klatt, 1990).
+    double t = getTime();
+    double f0 = inputF0_Hz;
+    f0 += (controlParams[FLUTTER].x / 100.0)*(f0 / 100.0)*(sin(2.0*M_PI*12.7*t) + sin(2.0*M_PI*7.1*t) + sin(2.0*M_PI*4.7*t));
+    double ct = getMappedCt(f0, writtenTa, writtenPressure_dPa) + ctCorrection;
+    controlParams[ACT_CT].x = std::min(1.0, std::max(0.0, ct));
+  }
+  lastWeight = w;
 
   BodyCoverGlottis::calcGeometry();
 
   derivedParams[PRESSURE_RATIO].x = ratio;
   derivedParams[TA_RISE].x = writtenTa - inputTa;
   derivedParams[CONSONANT_WEIGHT].x = w;
+  derivedParams[CT_CORRECTION].x = ctCorrection;
 }
 
 
@@ -192,4 +278,25 @@ void HighLevelBodyCoverGlottis::incTime(const double dt, const double pressure_d
   iaRise += (getTargetRise(staticParams[REGISTER_IA_RISE].x) - iaRise)*dt / (tau + dt);
 
   BodyCoverGlottis::incTime(dt, pressure_dPa);
+
+  // Slow correction of the CT activation from the measured F0, in vowels only.
+  if ((staticParams[CT_FROM_F0].x >= 0.5) && (staticParams[CT_FEEDBACK_GAIN].x > 0.0))
+  {
+    double measured = getMeasuredF0();
+    double tauFb = staticParams[CT_FEEDBACK_TIME_CONSTANT].x;
+    double limit = staticParams[CT_FEEDBACK_LIMIT].x;
+    if ((measured > 0.0) && (inputF0_Hz > 0.0) && (lastWeight < 0.5) && (staticParams[CT_FIXED].x < 0.0))
+    {
+      double e = log2(inputF0_Hz / measured);
+      if (fabs(e) < 0.5)
+      {
+        ctCorrection += staticParams[CT_FEEDBACK_GAIN].x*getMapSlope(inputF0_Hz, writtenTa, writtenPressure_dPa)*e*dt / tauFb;
+        ctCorrection = std::min(limit, std::max(-limit, ctCorrection));
+      }
+    }
+    else if (measured <= 0.0)
+    {
+      ctCorrection *= 1.0 - dt / (4.0*tauFb);    // forgets during long pauses
+    }
+  }
 }

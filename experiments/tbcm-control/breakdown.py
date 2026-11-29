@@ -11,6 +11,9 @@ Per candidate, in vowels:
 - dta: largest rate of change of the TA activation (1/s); the ladder has steps.
 - clicks: 2 ms frames of the audio above 8 kHz more than 12 dB over the median of 40 ms around (per s).
 - unvoiced: share of vowel time without a measured F0 (%).
+- bias: median over vowels of |the vowel's median F0 error| (st); mean: mean error (st).
+- lag: delay of the measured F0 contour behind the target in voiced stretches (ms, by cross-correlation
+  of the st contours' derivatives); accent falls and phrase-final falls that come late show here.
 - alt: share of periods that alternate long-short by more than 4 % each (period doubling) (%).
 The worst events (time, sentence, kind) are listed for each candidate.
 """
@@ -41,6 +44,16 @@ for sh in (0, 5):
                     ("ta53-r1.8", ("s25=0.075", "s23=1.8")), ("ta53-r2.0", ("s25=0.075", "s23=2.0")),
                     ("ta55-r1.8", ("s25=0.095", "s23=1.8")), ("ta53-r1.8-nofloor", ("s25=0.075", "s23=1.8", "s24=0"))):
         CANDS[f"hl-chest-keep-{tag}{s}"] = dict(params=OFF, shift=sh, speaker=HL / "chest-keep.speaker", static=st)
+    # plan 2: the register with LCA (and IA), on chest-keep-2 (pressure at most 1.8 x)
+    CANDS[f"hl-chest-keep-2{s}"] = dict(params=OFF, shift=sh, speaker=HL / "chest-keep-2.speaker")
+    for tag, st in (("lca15", ("s25=0", "s32=0.15")), ("ta53-lca15-ia15", ("s32=0.15", "s33=0.15")),
+                    ("lca15-ia15", ("s25=0", "s32=0.15", "s33=0.15"))):
+        CANDS[f"hl-ck3-{tag}{s}"] = dict(params=OFF, shift=sh, speaker=HL / "chest-keep-2.speaker", static=st)
+    # plan 1: physiological F0 (strain from the posture), CT from the F0 target by the table
+    PHYS = ("s12=0", "s34=1")
+    for tag, st in (("ff", ()), ("fb", ("s49=1",)), ("fb2", ("s49=2",)), ("fb-k0", ("s49=1", "s19=0")),
+                    ("fb-tau.1", ("s49=1", "s50=0.1")), ("fb-tau.2", ("s49=1", "s50=0.2"))):
+        CANDS[f"phys-{tag}{s}"] = dict(params=OFF, shift=sh, speaker=HL / "chest-keep-2.speaker", static=PHYS + st)
 HOP = 1 / 48000
 
 
@@ -52,6 +65,22 @@ def periods(L, a, b):
     p = 1 / mf[idx][mf[idx] > 0]
     peaks = [fl[i:j].max() for i, j in zip(idx[:-1], idx[1:])]
     return p, np.array(peaks)
+
+
+def lag_ms(L, step=48):
+    """Lag (ms) of the measured F0 behind the target over voiced samples, 1 ms grid, +-60 ms."""
+    mf, tg = L["measured_f0"][::step], L["f0"][::step]
+    ok = (mf > 0) & (tg > 0)
+    a = np.where(ok, 12 * np.log2(np.where(ok, mf, 1) / np.where(ok, tg, 1)) + 12 * np.log2(np.where(ok, tg, 1)), 0)
+    b = np.where(ok, 12 * np.log2(np.where(ok, tg, 1)), 0)
+    da, db = np.diff(a) * ok[1:] * ok[:-1], np.diff(b) * ok[1:] * ok[:-1]
+    da, db = np.clip(da, -2, 2), np.clip(db, -2, 2)        # no jumps at voicing edges
+    best, arg = -np.inf, 0
+    for k in range(-20, 61):
+        x = np.sum(da[max(k, 0):len(da) + min(k, 0)] * db[max(-k, 0):len(db) - max(k, 0)])
+        if x > best:
+            best, arg = x, k
+    return float(arg)
 
 
 def clicks(audio):
@@ -76,12 +105,14 @@ def measure(name, c):
         logs = dict(zip(flips.MORE, ex.map(lambda k: diag.probe(d / f"{k}.ges", d / f"{k}.f32", speaker, c.get("static", ())), flips.MORE)))
     dev, jit, shim, unv, dta, ncl, events = [], [], [], [], [], 0, []
     nalt = nper = 0
+    offs, errs, lags = [], [], []
     total = 0.0
     for k, L in logs.items():
         cl = clicks(L["audio"])
         ncl += len(cl)
         total += len(L["audio"]) / diag.FS
         events += [(float(t), k, "click") for t in cl]
+        lags.append(lag_ms(L))
         ta = L["ta"]
         dta.append(float(np.max(np.abs(np.diff(ta))) / HOP))
         for n, a, b in diag.read_seg(d / f"{k}.seg"):
@@ -90,6 +121,8 @@ def measure(name, c):
             ev = [(r["t"], 12 * np.log2(r["f0"] / r["target"])) for r in flips.cycles(L, a + .01, b - .01, win=.01, hop=.005) if r["f0"] > 0]
             if ev:
                 m = np.median([e for _, e in ev])
+                offs.append(abs(m))
+                errs += [e for _, e in ev]
                 for t, e in ev:
                     dev.append(e - m)
                     if abs(e - m) > 1:
@@ -109,7 +142,8 @@ def measure(name, c):
                 shim.append(np.mean(np.abs(np.diff(pk))) / max(np.mean(pk), 1e-9))
     dev = np.abs(np.array(dev))
     return dict(jump1=float(np.mean(dev > 1) * 100), jitter=float(np.median(jit) * 100), shimmer=float(np.median(shim) * 100),
-                dta=float(max(dta)), clicks=ncl / total, alt=100 * nalt / max(nper, 1), unvoiced=float(np.mean(unv) * 100),
+                dta=float(max(dta)), clicks=ncl / total, bias=float(np.median(offs)), mean=float(np.mean(errs)),
+                lag=float(np.median(lags)), alt=100 * nalt / max(nper, 1), unvoiced=float(np.mean(unv) * 100),
                 worst=sorted(events, key=lambda e: e[1])[:40])
 
 
@@ -119,7 +153,7 @@ def main(names):
     for n in names or CANDS:
         r = res[n] = measure(n, CANDS[n])
         print(f"{n:22} jumps>1st {r['jump1']:4.1f}%  jitter {r['jitter']:4.2f}%  shimmer {r['shimmer']:5.2f}%  "
-              f"max dTA/dt {r['dta']:6.1f}/s  clicks {r['clicks']:5.2f}/s  unvoiced {r['unvoiced']:4.1f}%  alt {r.get('alt', float('nan')):4.2f}%", flush=True)
+              f"max dTA/dt {r['dta']:6.1f}/s  clicks {r['clicks']:5.2f}/s  unvoiced {r['unvoiced']:4.1f}%  alt {r.get('alt', float('nan')):4.2f}%  bias {r['bias']:.2f}  mean {r['mean']:+.2f} st  lag {r['lag']:3.0f} ms", flush=True)
     path.write_text(json.dumps(res, indent=1))
 
 

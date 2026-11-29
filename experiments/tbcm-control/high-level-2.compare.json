@@ -1,0 +1,78 @@
+{
+ "kind": "compare",
+ "version": 1,
+ "app": "noygcoelo-keln",
+ "conditions": [
+  {
+   "id": "A",
+   "speaker": "../../speakers/fulkhisa-kanon/fulkhisa-kanon-v1-4-1.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": null,
+    "range": 1.0
+   }
+  },
+  {
+   "id": "B",
+   "speaker": "../../speakers/noygmae-b/noygmae-b-v1-0-0-chest-keep-2.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": null,
+    "range": 1.0
+   }
+  },
+  {
+   "id": "C",
+   "speaker": "../../speakers/noygmae-b/noygmae-b-v1-0-0-chest-keep-3.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": null,
+    "range": 1.0
+   }
+  },
+  {
+   "id": "D",
+   "speaker": "../../speakers/noygmae-b/noygmae-b-v1-0-0-phys.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": null,
+    "range": 1.0
+   }
+  },
+  {
+   "id": "E",
+   "speaker": "../../speakers/noygmae-b/noygmae-b-v1-0-0-chest-keep-2.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": 291.0,
+    "range": 1.0
+   }
+  },
+  {
+   "id": "F",
+   "speaker": "../../speakers/noygmae-b/noygmae-b-v1-0-0-chest-keep-3.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": 291.0,
+    "range": 1.0
+   }
+  },
+  {
+   "id": "G",
+   "speaker": "../../speakers/noygmae-b/noygmae-b-v1-0-0-phys.speaker",
+   "settings": {
+    "f0": "learned",
+    "rate": 1.0,
+    "mean": 291.0,
+    "range": 1.0
+   }
+  }
+ ],
+ "rounds": []
+}

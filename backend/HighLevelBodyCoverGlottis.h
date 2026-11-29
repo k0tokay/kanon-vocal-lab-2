@@ -32,6 +32,11 @@
 /// - the register: the TA activation (and, if set, the LCA and IA activations)
 ///   rises with F0 around a break frequency (a sigmoid in semitones), during
 ///   vowels only.
+/// - optionally (with the physiological F0 mode, static "F0 control" 0), the CT
+///   activation from the F0 target by inverting a table of F0 over CT (at 800 Pa
+///   and TA .455, shifted by the pressure and TA), with a slow integral
+///   correction from the measured F0. The strain then follows from the posture
+///   model, as without F0 control.
 /// Consonants are told by the abduction of the glottal shape: the sum of the
 /// LCA and IA activations below a reference, plus the PCA activation.
 /// With the default static parameters (exponent 0, TA rise 0) the output is
@@ -58,6 +63,15 @@ public:
     CONSONANT_WIDTH,
     REGISTER_LCA_RISE,
     REGISTER_IA_RISE,
+    CT_FROM_F0,
+    CT_FIXED,
+    CT_TABLE_FIRST,                        // F0 at CT 0, 0.1, ..., 1
+    CT_TABLE_LAST = CT_TABLE_FIRST + 10,
+    CT_TABLE_PRESSURE_EXPONENT,
+    CT_TABLE_TA_SLOPE,
+    CT_FEEDBACK_GAIN,
+    CT_FEEDBACK_TIME_CONSTANT,
+    CT_FEEDBACK_LIMIT,
     NUM_HIGH_LEVEL_STATIC_PARAMS
   };
 
@@ -66,6 +80,7 @@ public:
     PRESSURE_RATIO = BodyCoverGlottis::NUM_DERIVED_PARAMS,
     TA_RISE,
     CONSONANT_WEIGHT,
+    CT_CORRECTION,
     NUM_HIGH_LEVEL_DERIVED_PARAMS
   };
 
@@ -81,6 +96,10 @@ private:
   double getPressureRatio(double weight) const;
   double getTargetRise(double rise) const;
   double getTargetTaRise() const;
+  double getMappedCt(double f0, double ta, double pressure_dPa) const;
+  double getMapSlope(double f0, double ta, double pressure_dPa) const;
+  double getTableOctaves(int i) const;
+  double getTablePosition(double f0, double ta, double pressure_dPa, int &segment) const;
 
   bool initialized;
   bool upperRegister;
@@ -91,6 +110,8 @@ private:
   double smoothLogF0;     // low-passed ln(F0) for the pressure
   double taRise;          // low-passed rise of the TA activation
   double lcaRise, iaRise; // ... of the LCA and IA activations
+  double ctCorrection;    // integral correction of the CT activation
+  double lastWeight;
 };
 
 #endif

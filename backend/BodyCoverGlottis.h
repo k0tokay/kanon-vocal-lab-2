@@ -113,6 +113,10 @@ public:
   double getBackgroundNoiseCutoff_Hz();
   bool hasRapidClosure() { return true; }
 
+protected:
+  double getTime() const { return time_s; }
+  double getMeasuredF0() const { return measuredF0; }
+
 private:
   /// Mechanical parameters of the three masses for the current posture (SI).
   struct Mechanics
