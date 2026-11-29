@@ -31,7 +31,9 @@ BORDERS = {"off": [("ac", "ac_off", -1), ("voiced", "voiced_off", -1)],
            "falsetto": [("cqf", "cqf_chest", -1), ("h1h2", "h1h2_chest", 1)],
            "chest": [("cqf", "cqf_chest", 1), ("h1h2", "h1h2_chest", -1)]}
 # (pressure Pa, LCA, IA, PCA, TA): chest at every F0 step, all vowels (space_paths.py)
-PATHS = {"P1": (1100, .65, .684, 0, .455), "P2": (700, .55, .8, 0, .35)}
+PATHS = {"P1": (1100, .65, .684, 0, .455), "P2": (700, .55, .8, 0, .35),
+         # between: P1 sounded lively, P2 pressed (user); the best of space_dense.MIDDLE
+         "P3": (900, .65, .684, 0, .40)}
 TYPICAL = ["cq", "cqf", "h1h2", "drop", "dcmin", "hnr", "alt", "shr", "level"]
 
 

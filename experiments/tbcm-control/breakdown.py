@@ -55,7 +55,7 @@ for sh in (0, 5):
                     ("fb-tau.1", ("s49=1", "s50=0.1")), ("fb-tau.2", ("s49=1", "s50=0.2"))):
         CANDS[f"phys-{tag}{s}"] = dict(params=OFF, shift=sh, speaker=HL / "chest-keep-2.speaker", static=PHYS + st)
     # chest paths of the parameter search (space_listen.py: fixed muscles and lung pressure)
-    for tag in ("P1", "P2"):
+    for tag in ("P1", "P2", "P3"):
         CANDS[f"space-{tag}{s}"] = dict(params=OFF, shift=sh, speaker=HERE / f"build/speakers/space/{tag}.speaker")
 HOP = 1 / 48000
 
