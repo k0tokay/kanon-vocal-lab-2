@@ -2,6 +2,7 @@
 
     python3 space.py run coarse     -> build/space/coarse-*.txt (8 shards, appended, resumable)
     python3 space.py run fine       -> build/space/fine-*.txt (points near label boundaries)
+    python3 space.py run refineN    -> build/space/refineN-*.txt (by the gradient, refine_points; repeat)
     python3 space.py table          -> build/space/all.csv (points + measures + label)
 
 Steady vowels from build/space_probe (0.5 s, measured in 0.3-0.5 s). All measures are kept,
@@ -156,12 +157,55 @@ def fine_points(d, lab):
     return sorted(pts)
 
 
+# Refinement by the gradient: neighbours = adjacent measured values along one axis (the others equal),
+# so repeated passes subdivide further. A pair is split when the chestness changes by REFINE_DC or
+# more between two chest/falsetto points, or when one side is falsetto and the other another label.
+REFINE_DC = 0.3
+MIN_GAP = dict(f0=2 ** (0.25 / 12), p=1.05, lca=.02, ia=.02, pca=.012, ta=.02)   # stop below these
+
+
+def refine_points(d, lab, ch):
+    n = len(lab)
+    vals = {a: d[a] for a in AXES[1:]}
+    pts = set()
+    for j, a in enumerate(AXES[1:]):
+        others = [b for b in AXES[1:] if b != a]
+        groups = {}
+        for i in range(n):
+            groups.setdefault((d["vowel"][i],) + tuple(vals[b][i] for b in others), []).append(i)
+        for k, idx in groups.items():
+            idx = sorted(idx, key=lambda i: vals[a][i])
+            for i0, i1 in zip(idx, idx[1:]):
+                x0, x1 = vals[a][i0], vals[a][i1]
+                if a in ("f0", "p"):
+                    if x1 / x0 < MIN_GAP[a]:
+                        continue
+                    mid = round(float(np.sqrt(x0 * x1)), 1)
+                else:
+                    if x1 - x0 < MIN_GAP[a]:
+                        continue
+                    mid = round(float((x0 + x1) / 2), 4)
+                l0, l1 = lab[i0], lab[i1]
+                reg = {"chest", "falsetto"}
+                steep = l0 in reg and l1 in reg and abs(ch[i0] - ch[i1]) >= REFINE_DC
+                edge = ("falsetto" in (l0, l1)) and l0 != l1
+                if not (steep or edge):
+                    continue
+                pt = dict(zip(others, k[1:]))
+                pt[a] = mid
+                pts.add((k[0],) + tuple(pt[b] for b in AXES[1:]))
+    return sorted(pts)
+
+
 def main():
     cmd = sys.argv[1]
     if cmd == "run":
         stage = sys.argv[2]
         if stage == "coarse":
             run(coarse_points(), stage)
+        elif stage.startswith("refine"):
+            d = load()
+            run(refine_points(d, label(d), chestness(d)), stage)
         else:
             d = load()
             run(fine_points(d, label(d)), stage)
