@@ -579,6 +579,10 @@ class Project:
                 "modified": self.is_modified(cid),
             } for cid, c in self.compares.items()},
             "glottis_controls": list(glottis_control.CONTROLS),
+            # control -> speaker -> the glottal shapes it needs and the speaker lacks
+            "glottis_missing": {n: {sid: m for sid, sp in self.speakers.items()
+                                    if (m := glottis_control.missing(n, sp.selected_glottis.shapes))}
+                                for n in glottis_control.CONTROLS},
             "history": self.history.state(),
             "operations": {n: {"label": o.label, "doc": o.doc} for n, o in OPERATORS.items()},
         }

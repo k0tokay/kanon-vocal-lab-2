@@ -550,11 +550,15 @@ export function SentenceEditor({ t }: { t: T }) {
 
 /** The glottis control rows of the generation settings, for a sentence (`talk.set_setting`)
  *  or a compare's condition (`compare.set_condition`): the lung pressure following the F0
- *  and the glottis control hook. */
-export function GlottisRows({ t, st, set, op, args }: {
+ *  and the register (a control of `glottis_control`). A register the speaker has no shapes
+ *  for is left out by the server; the row says so. */
+export function GlottisRows({ t, st, set, op, args, speaker }: {
   t: T; st: GlottisSettings; set: (key: string, value: unknown) => void; op: string; args: Record<string, unknown>;
+  speaker: string | null;
 }) {
-  const controls = useClient().project?.glottis_controls ?? ["none"];
+  const p = useClient().project;
+  const controls = p?.glottis_controls ?? ["none"];
+  const missing = speaker ? p?.glottis_missing?.[st.glottis]?.[speaker] ?? [] : [];
   const row = (label: string, key: "pressure" | "glottis", edited: boolean, options: [string, string][]) => (
     <div className={"param wide" + (edited ? " edited" : "")}>
       <span className="mono clip" title={label}>{label}</span>
@@ -567,13 +571,22 @@ export function GlottisRows({ t, st, set, op, args }: {
     <div className="group">
       <h3>{t("speak.glottis_control")}</h3>
       {row(t("speak.pressure"), "pressure", st.pressure !== "off",
-        [["off", t("speak.off")], ["f0", t("speak.pressure_f0")], ["f0sq", t("speak.pressure_f0sq")]])}
+        [["off", t("speak.off")], ["f0", t("speak.pressure_f0")], ["f0sq", t("speak.pressure_f0sq")], ["f0k", t("speak.pressure_f0k")]])}
+      {st.pressure === "f0k" && (
+        <ValueRow wide label={t("speak.pressure_k")} min={0.25} max={3} value={st.pressure_k ?? 1.5}
+          edited={(st.pressure_k ?? 1.5) !== 1.5} op={op} args={{ ...args, key: "pressure_k" }} />
+      )}
       {st.pressure !== "off" && (
         <ValueRow wide label={t("speak.pressure_ref") + " [Hz]"} min={80} max={600} value={st.pressure_ref}
           edited={st.pressure_ref !== 220} op={op} args={{ ...args, key: "pressure_ref" }} />
       )}
       {row(t("speak.glottis"), "glottis", st.glottis !== "none",
         controls.map((n) => [n, n === "none" ? t("speak.off") : n] as [string, string]))}
+      {missing.length > 0 && (
+        <p className="sp-note sp-warn" role="alert">
+          {t("speak.register_missing", { speaker: speaker ?? "", shapes: missing.join(", ") })}
+        </p>
+      )}
       <p className="sp-note">{t("speak.glottis_note")}</p>
     </div>
   );
@@ -636,7 +649,8 @@ export function GenSettings({ t }: { t: T }) {
         </div>
         <p className="sp-note">{t("speak.set_note")}</p>
       </div>
-      <GlottisRows t={t} st={st} set={set} op="talk.set_setting" args={base} />
+      <GlottisRows t={t} st={st} set={set} op="talk.set_setting" args={base}
+        speaker={sentence.speaker ?? Object.keys(c.project?.speakers ?? {})[0] ?? null} />
       <div className="group">
         <h3>{t("speak.reset")}</h3>
         <div className="sp-cmds">

@@ -238,8 +238,8 @@
   "speak.pressure_f0": "∝ F0",
   "speak.pressure_f0sq": "∝ F0²",
   "speak.pressure_ref": "基準の F0",
-  "speak.glottis": "制御",
-  "speak.glottis_note": "VTL の規則のあとに当てる。肺圧は F0 の目標に 20 ms ごとに従う：p₀ (F0 / 基準)ᵏ。なしなら今までと同じスコア。",
+  "speak.glottis": "声区",
+  "speak.glottis_note": "VTL の規則のあとに当てる。肺圧は F0 の目標に従う（100 ms でならし、子音では下げない）：p₀ (F0 / 基準)ᵏ。声区は modal のジェスチャの TA を F0 から決める（TBCM。experiments/tbcm-control）。なしなら今までと同じスコア。",
   "speak.on": "あり（25 ms の j）",
   "speak.rate": "話速",
   "speak.mean": "高さ（平均）",
@@ -413,5 +413,8 @@
   "shape.filter.vowels": "母音",
   "shape.filter.consonants": "子音",
   "ed.keep": "形状の保ち方",
-  "ed.effect": "形状への影響"
+  "ed.effect": "形状への影響",
+  "speak.pressure_f0k": "∝ F0^k",
+  "speak.pressure_k": "指数 k",
+  "speak.register_missing": "{speaker} にはこの声区の形状（{shapes}）が無いので、声区だけを外す（肺圧は効く）。TA の段を持つ話者（…-register-ladder）を使う。"
 }

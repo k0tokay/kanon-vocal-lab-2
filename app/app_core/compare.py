@@ -54,7 +54,7 @@ REFERENCE_SET = [
 GROUPS = ("read", "talk")
 
 # The settings a condition has (a subset of the sentence's, see speak.SETTINGS).
-COND_SETTINGS = ("f0", "rate", "mean", "range", "pressure", "pressure_ref", "glottis")
+COND_SETTINGS = ("f0", "rate", "mean", "range", "pressure", "pressure_ref", "pressure_k", "glottis")
 SCORES = (1, 2, 3, 4, 5)
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 

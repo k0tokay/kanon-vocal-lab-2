@@ -541,11 +541,13 @@ SETTINGS = {
     "range": 1.0,          # pitch range (x, around the mean)
     "devoice": "keep",     # "keep" | "drop"
     "palatal_i": False,
-    "pressure": "off",     # the lung pressure follows the F0: "off" | "f0" | "f0sq" (glottis_control)
+    "pressure": "off",     # the lung pressure follows the F0: "off" | "f0" | "f0sq" | "f0k" (glottis_control)
     "pressure_ref": 220.0, # Hz: the F0 where the pressure is the rules' own
+    "pressure_k": 1.5,     # the exponent of "f0k"
     "glottis": "none",     # a glottis control (glottis_control.CONTROLS)
 }
-SETTING_RANGES = {"rate": (0.5, 2.0), "mean": (100.0, 400.0), "range": (0.0, 2.5), "pressure_ref": (80.0, 600.0)}
+SETTING_RANGES = {"rate": (0.5, 2.0), "mean": (100.0, 400.0), "range": (0.0, 2.5), "pressure_ref": (80.0, 600.0),
+                  "pressure_k": (0.25, 3.0)}
 
 
 def check_setting(key: str, value):
@@ -870,7 +872,7 @@ class Generator:
             if gs != sc.sequences[t]:
                 sc.set(("sequence", t), gs)
         text = sc.text()
-        controlled = glottis_control.apply(text, settings_of(sentence))
+        controlled = glottis_control.apply(text, settings_of(sentence), speaker.selected_glottis.shapes)
         if controlled != text:  # the glottis control is part of the generated score
             sc, text = Score(xmltree.parse(controlled)), controlled
         g = Generated(inter, text, dict(sc.sequences))

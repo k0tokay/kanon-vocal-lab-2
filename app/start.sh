@@ -26,6 +26,7 @@ ARGS=("$@")
 if [ ${#ARGS[@]} -eq 0 ]; then
   ARGS=(--speaker "noygmae-a-v1-0-0=$R/speakers/noygmae-a/noygmae-a-v1-0-0.speaker"
         --speaker "fulkhisa-kanon-v1-4-1=$R/speakers/fulkhisa-kanon/fulkhisa-kanon-v1-4-1.speaker"
+        --speaker "fulkhisa-kanon-v1-4-1-register-ladder=$R/speakers/fulkhisa-kanon/fulkhisa-kanon-v1-4-1-register-ladder.speaker"
         --speaker "JD2=$R/speakers/JD2.speaker")
 fi
 

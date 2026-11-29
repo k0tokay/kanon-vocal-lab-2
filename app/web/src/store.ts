@@ -56,7 +56,9 @@ export interface TalkSettings extends GlottisSettings {
   devoice: "keep" | "drop"; palatal_i: boolean;
 }
 /** The glottis control of a sentence's generation (app_core/glottis_control.py). */
-export interface GlottisSettings { pressure: "off" | "f0" | "f0sq"; pressure_ref: number; glottis: string }
+export interface GlottisSettings {
+  pressure: "off" | "f0" | "f0sq" | "f0k"; pressure_ref: number; pressure_k: number; glottis: string;
+}
 /** An articulation edit kept with a sentence, anchored to segments: [index, name, fraction]. */
 export interface Override { seq: string; segs: string[]; start: [number, string, number]; gestures: unknown[][] }
 /** A sentence's input: the text and the edits (differences from what is generated). */
@@ -87,6 +89,8 @@ export interface Project {
   compares: Record<string, Compare>; history: HistoryState;
   /** The glottis controls the server has (the `glottis` setting), "none" first. */
   glottis_controls: string[];
+  /** control -> speaker -> the glottal shapes it needs and the speaker lacks */
+  glottis_missing: Record<string, Record<string, string[]>>;
 }
 
 export type SaveResult = { ok: true; path: string } | { ok: false; reason: "protected" | "versioned" | "exists"; path: string };

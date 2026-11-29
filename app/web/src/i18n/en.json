@@ -238,8 +238,8 @@
   "speak.pressure_f0": "∝ F0",
   "speak.pressure_f0sq": "∝ F0²",
   "speak.pressure_ref": "Reference F0",
-  "speak.glottis": "Control",
-  "speak.glottis_note": "After VTL's rules. The pressure follows the F0 target in 20 ms steps: p₀ (F0 / reference)ᵏ. Off: the score as before.",
+  "speak.glottis": "register",
+  "speak.glottis_note": "Applied after VTL's rules. The pressure follows the F0 target (averaged over 100 ms, not lowered in consonants): p₀ (F0 / reference)^k. The register sets TA from the F0 on the modal gestures (TBCM; experiments/tbcm-control). Off: the score as before.",
   "speak.on": "on (25 ms j)",
   "speak.rate": "Speech rate",
   "speak.mean": "Pitch (mean)",
@@ -413,5 +413,8 @@
   "shape.filter.vowels": "Vowels",
   "shape.filter.consonants": "Consonants",
   "ed.keep": "Keeping the shapes",
-  "ed.effect": "Effect on the shapes"
+  "ed.effect": "Effect on the shapes",
+  "speak.pressure_f0k": "∝ F0^k",
+  "speak.pressure_k": "exponent k",
+  "speak.register_missing": "{speaker} has no shapes for this register ({shapes}): it is left out, the pressure still applies. Use a speaker with the TA ladder (…-register-ladder)."
 }
