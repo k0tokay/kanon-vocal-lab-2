@@ -92,17 +92,25 @@ def load():
 # chest vs. falsetto by chestness() >= .5 (the mean margin of cqf and H1-H2). The contact share (cq)
 # is kept but not used: it stays high while the glottis leaks.
 TH = dict(voiced_off=0.5, ac_off=10.0,                    # no vibration (level is kept, not used)
-          dc_breathy=60.0, hnr_breathy=8.0, dc_noisy=20.0,  # breathy: leak, or noise with some leak
+          dc_breathy=60.0, hnr_breathy=8.0, dc_noisy=20.0,  # breathy: leak, or noise with some leak,
+          leak_breathy=0.28, hnr_leaky=20.0,                # or a leak share dc/(dc+ac) with some noise
           alt_break=10.0, shr_break=-15.0, err_break=0.7,   # voice break (doubling, F0 lost)
           cqf_chest=0.28, h1h2_chest=12.0)                  # chest vs falsetto
 LABELS = ["off", "break", "breathy", "falsetto", "chest"]
+
+
+def leak_share(d):
+    """Share of the mean glottal flow that does not oscillate: dc / (dc + ac), 0 .. 1."""
+    dc = np.maximum(d["dcmin"], 0.0)
+    return dc / (dc + np.maximum(d["ac"], 1e-9))
 
 
 def reasons(d, th=TH):
     """Each test of label() on its own (boolean arrays), for tables and borderline picks."""
     return dict(
         off=(d["voiced"] < th["voiced_off"]) | (d["ac"] < th["ac_off"]),
-        breathy=(d["dcmin"] >= th["dc_breathy"]) | ((d["hnr"] < th["hnr_breathy"]) & (d["dcmin"] >= th["dc_noisy"])),
+        breathy=(d["dcmin"] >= th["dc_breathy"]) | ((d["hnr"] < th["hnr_breathy"]) & (d["dcmin"] >= th["dc_noisy"])) |
+                ((leak_share(d) >= th["leak_breathy"]) & (d["hnr"] < th["hnr_leaky"])),
         brk=(d["alt"] >= th["alt_break"]) | (d["shr"] >= th["shr_break"]) | (np.abs(d["err"]) >= th["err_break"]),
         chest=chestness(d, th) >= 0.5)
 

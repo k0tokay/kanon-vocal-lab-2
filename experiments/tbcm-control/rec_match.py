@@ -1,6 +1,6 @@
 """Places recordings of a sustained /a/ in the model's parameter space by audio measures alone.
 
-    ./run.sh rec_match.py F0_HZ rec.wav [rec.wav ...]
+    ./run.sh rec_match.py F0_HZ [--ta 0,0.08,...] rec.wav [rec.wav ...]
 
 The model's /a/ at F0_HZ over the whole coarse grid of muscles and lung pressure (space.py axes,
 F0 fixed) is synthesized by build/space_wav (1.2 s, 8 shards), measured with voice_features.py
@@ -17,13 +17,15 @@ import space as S
 import voice_features as V
 
 HERE = Path(__file__).resolve().parent
-OUT = S.OUT / "rec-match"
+OUT = S.OUT / "rec-match"          # one folder per F0 (below)
 KEYS = ["h1h2", "hnr", "cpp"]
 
 
-def synth(f0):
+def synth(f0, ta=None):
+    global OUT
+    OUT = S.OUT / ("rec-match" if f0 == 274 and ta is None else f"rec-match-{f0:g}" + ("" if ta is None else "-ta"))
     OUT.mkdir(parents=True, exist_ok=True)
-    pts = list(itertools.product(["a"], [f0], S.P, S.LCA, S.IA, S.PCA, S.TA))
+    pts = list(itertools.product(["a"], [f0], S.P, S.LCA, S.IA, S.PCA, ta or S.TA))
     if all((OUT / f"{S.key(p)}.wav").exists() for p in pts):      # made before: reuse
         return pts
     procs = []
@@ -47,8 +49,8 @@ def feat(path):
         return None
 
 
-def main(f0, recs):
-    pts = synth(f0)
+def main(f0, recs, ta=None):
+    pts = synth(f0, ta)
     rows = {}
     for f in OUT.glob("metrics-*.txt"):
         for line in f.read_text().splitlines():
@@ -81,4 +83,8 @@ def main(f0, recs):
 
 
 if __name__ == "__main__":
-    main(float(sys.argv[1]), sys.argv[2:])
+    a = sys.argv[2:]
+    ta = None
+    if a and a[0] == "--ta":
+        ta, a = [float(x) for x in a[1].split(",")], a[2:]
+    main(float(sys.argv[1]), a, ta)
