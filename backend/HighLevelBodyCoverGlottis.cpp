@@ -45,7 +45,10 @@ HighLevelBodyCoverGlottis::HighLevelBodyCoverGlottis()
     { "Register time constant", "register_time_constant", "s", 1000, "ms", 0.001, 0.5, 0.02, 0.0 },
     // Consonant weight = (max(0, adduction - LCA - IA) + PCA) / width, within [0, 1].
     { "Consonant adduction", "consonant_adduction", "", 1, "", 0.0, 2.0, 1.0, 0.0 },
-    { "Consonant width", "consonant_width", "", 1, "", 0.01, 1.0, 0.1, 0.0 }
+    { "Consonant width", "consonant_width", "", 1, "", 0.01, 1.0, 0.1, 0.0 },
+    // LCA and IA activations added in vowels, with the same sigmoid as the TA rise.
+    { "Register LCA rise", "register_lca_rise", "", 100, "%", -1.0, 1.0, 0.0, 0.0 },
+    { "Register IA rise", "register_ia_rise", "", 100, "%", -1.0, 1.0, 0.0, 0.0 }
   };
 
   Parameter dp[NUM_HIGH_LEVEL_DERIVED_PARAMS - BodyCoverGlottis::NUM_DERIVED_PARAMS] =
@@ -80,15 +83,17 @@ void HighLevelBodyCoverGlottis::resetMotion()
   inputF0_Hz = controlParams[FREQUENCY].x;
   inputPressure_dPa = controlParams[PRESSURE].x;
   inputTa = controlParams[ACT_TA].x;
-  writtenPressure_dPa = writtenTa = -1.0;
+  inputLca = controlParams[ACT_LCA].x;
+  inputIa = controlParams[ACT_IA].x;
+  writtenPressure_dPa = writtenTa = writtenLca = writtenIa = -1.0;
   smoothLogF0 = 0.0;
-  taRise = 0.0;
+  taRise = lcaRise = iaRise = 0.0;
 }
 
 
 double HighLevelBodyCoverGlottis::getConsonantWeight() const
 {
-  double adduction = controlParams[ACT_LCA].x + controlParams[ACT_IA].x;
+  double adduction = inputLca + inputIa;
   double a = std::max(0.0, staticParams[CONSONANT_ADDUCTION].x - adduction) + controlParams[ACT_PCA].x;
   return std::min(1.0, std::max(0.0, a / staticParams[CONSONANT_WIDTH].x));
 }
@@ -108,7 +113,12 @@ double HighLevelBodyCoverGlottis::getPressureRatio(double weight) const
 
 double HighLevelBodyCoverGlottis::getTargetTaRise() const
 {
-  double rise = staticParams[REGISTER_TA_RISE].x;
+  return getTargetRise(staticParams[REGISTER_TA_RISE].x);
+}
+
+
+double HighLevelBodyCoverGlottis::getTargetRise(double rise) const
+{
   if ((rise == 0.0) || (inputF0_Hz <= 0.0)) { return 0.0; }
   double st = 12.0*log2(inputF0_Hz / staticParams[REGISTER_BREAK_F0].x);
   double h = 0.5*staticParams[REGISTER_HYSTERESIS].x;
@@ -128,6 +138,8 @@ void HighLevelBodyCoverGlottis::calcGeometry()
   inputF0_Hz = controlParams[FREQUENCY].x;
   if (controlParams[PRESSURE].x != writtenPressure_dPa) { inputPressure_dPa = controlParams[PRESSURE].x; }
   if (controlParams[ACT_TA].x != writtenTa) { inputTa = controlParams[ACT_TA].x; }
+  if (controlParams[ACT_LCA].x != writtenLca) { inputLca = controlParams[ACT_LCA].x; }
+  if (controlParams[ACT_IA].x != writtenIa) { inputIa = controlParams[ACT_IA].x; }
 
   if (!initialized)
   {
@@ -135,6 +147,8 @@ void HighLevelBodyCoverGlottis::calcGeometry()
     double st = (inputF0_Hz > 0.0) ? 12.0*log2(inputF0_Hz / staticParams[REGISTER_BREAK_F0].x) : -100.0;
     upperRegister = (st > 0.0);
     taRise = getTargetTaRise();
+    lcaRise = getTargetRise(staticParams[REGISTER_LCA_RISE].x);
+    iaRise = getTargetRise(staticParams[REGISTER_IA_RISE].x);
     initialized = true;
   }
 
@@ -143,8 +157,14 @@ void HighLevelBodyCoverGlottis::calcGeometry()
   writtenPressure_dPa = inputPressure_dPa*ratio;
   writtenTa = inputTa;
   if (taRise != 0.0) { writtenTa = std::min(1.0, std::max(0.0, inputTa + (1.0 - w)*taRise)); }
+  writtenLca = inputLca;
+  if (lcaRise != 0.0) { writtenLca = std::min(1.0, std::max(0.0, inputLca + (1.0 - w)*lcaRise)); }
+  writtenIa = inputIa;
+  if (iaRise != 0.0) { writtenIa = std::min(1.0, std::max(0.0, inputIa + (1.0 - w)*iaRise)); }
   controlParams[PRESSURE].x = writtenPressure_dPa;
   controlParams[ACT_TA].x = writtenTa;
+  controlParams[ACT_LCA].x = writtenLca;
+  controlParams[ACT_IA].x = writtenIa;
 
   BodyCoverGlottis::calcGeometry();
 
@@ -168,6 +188,8 @@ void HighLevelBodyCoverGlottis::incTime(const double dt, const double pressure_d
   }
   double tau = staticParams[REGISTER_TIME_CONSTANT].x;
   taRise += (getTargetTaRise() - taRise)*dt / (tau + dt);
+  lcaRise += (getTargetRise(staticParams[REGISTER_LCA_RISE].x) - lcaRise)*dt / (tau + dt);
+  iaRise += (getTargetRise(staticParams[REGISTER_IA_RISE].x) - iaRise)*dt / (tau + dt);
 
   BodyCoverGlottis::incTime(dt, pressure_dPa);
 }

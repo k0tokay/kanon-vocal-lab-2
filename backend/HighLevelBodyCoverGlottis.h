@@ -29,8 +29,9 @@
 /// sample (so a gestural score needs no special gestures):
 /// - the lung pressure rises with F0: P = P_gesture * (F0/F0_ref)^k, with F0
 ///   low-passed, within [min, max], and not below P_gesture during consonants;
-/// - the register: the TA activation rises with F0 around a break frequency
-///   (a sigmoid in semitones), during vowels only.
+/// - the register: the TA activation (and, if set, the LCA and IA activations)
+///   rises with F0 around a break frequency (a sigmoid in semitones), during
+///   vowels only.
 /// Consonants are told by the abduction of the glottal shape: the sum of the
 /// LCA and IA activations below a reference, plus the PCA activation.
 /// With the default static parameters (exponent 0, TA rise 0) the output is
@@ -55,6 +56,8 @@ public:
     REGISTER_TIME_CONSTANT,
     CONSONANT_ADDUCTION,
     CONSONANT_WIDTH,
+    REGISTER_LCA_RISE,
+    REGISTER_IA_RISE,
     NUM_HIGH_LEVEL_STATIC_PARAMS
   };
 
@@ -76,14 +79,18 @@ public:
 private:
   double getConsonantWeight() const;
   double getPressureRatio(double weight) const;
+  double getTargetRise(double rise) const;
   double getTargetTaRise() const;
 
   bool initialized;
   bool upperRegister;
   double inputF0_Hz, inputPressure_dPa, inputTa;     // control params as given
+  double inputLca, inputIa;
   double writtenPressure_dPa, writtenTa;              // ... and as changed here
+  double writtenLca, writtenIa;
   double smoothLogF0;     // low-passed ln(F0) for the pressure
   double taRise;          // low-passed rise of the TA activation
+  double lcaRise, iaRise; // ... of the LCA and IA activations
 };
 
 #endif

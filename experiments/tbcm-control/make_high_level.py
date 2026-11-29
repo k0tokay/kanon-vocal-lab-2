@@ -4,7 +4,7 @@
 
 Each is fulkhisa-kanon v1.4.1 with a fifth glottis model appended: a copy of its body-cover
 glottis (same static parameters and shapes) under the new type, selected, with the static
-parameters 18-31 below. The four other models are unchanged (not selected).
+parameters 18-33 below. The four other models are unchanged (not selected).
 """
 import re, sys
 from pathlib import Path
@@ -30,6 +30,8 @@ PARAMS = {
     29: ("Register time constant", "register_time_constant", "s", 0.001, 0.5, 0.02),
     30: ("Consonant adduction", "consonant_adduction", "", 0.0, 2.0, 1.0),
     31: ("Consonant width", "consonant_width", "", 0.01, 1.0, 0.1),
+    32: ("Register LCA rise", "register_lca_rise", "", -1.0, 1.0, 0.0),
+    33: ("Register IA rise", "register_ia_rise", "", -1.0, 1.0, 0.0),
 }
 KEY = {v[1]: k for k, v in PARAMS.items()}
 
@@ -56,7 +58,7 @@ def make(values: dict, src: Path = SRC) -> str:
     m = re.search(r'    <glottis_model type="Triangular body-cover glottis".*?</glottis_model>\n', text, re.S)
     block = m.group(0).replace('type="Triangular body-cover glottis"', f'type="{TYPE}"')
     block = re.sub(r'selected="\d"', 'selected="1"', block, count=1)
-    block = re.sub(r'\s*<param index="(1[89]|2\d|3[01])" [^>]*/>', "", block)       # no stale extras
+    block = re.sub(r'\s*<param index="(1[89]|2\d|3[0-3])" [^>]*/>', "", block)       # no stale extras
     extra = "".join(param_xml(i, values.get(PARAMS[i][1], PARAMS[i][5])) for i in sorted(PARAMS))
     block = block.replace("      </static_params>", extra + "      </static_params>", 1)
     text = re.sub(r'(<glottis_model type="[^"]+" selected=")\d(")', r"\g<1>0\2", text)

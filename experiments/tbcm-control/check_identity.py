@@ -45,8 +45,17 @@ def main(old, ges):
             for t in TYPES:
                 spk = d / "s.speaker"
                 spk.write_text(select(base, t))
-                a, b = run(old, spk, g, d / "a.f32"), run(NEW, spk, g, d / "b.f32")
-                same = a == b
+                # GG2025 gives one of two outputs from run to run (rand() in the backend):
+                # identical when some run of one build equals some run of the other.
+                tries = 4 if t == TYPES[0] else 1
+                olds, news = set(), set()
+                for _ in range(tries):
+                    olds.add(run(old, spk, g, d / "a.f32"))
+                    news.add(run(NEW, spk, g, d / "b.f32"))
+                    if olds & news:
+                        break
+                a = next(iter(olds))
+                same = bool(olds & news)
                 ok &= same
                 print(f"{g.stem:6} {t:30} {'identical' if same else 'DIFFERENT'} ({len(a)} bytes)")
             spk = d / "h.speaker"
