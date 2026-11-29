@@ -1,0 +1,158 @@
+"""Search of the glottis parameter space around v1.4.1 modal (TBCM, F0 control on), with labels.
+
+    python3 space.py run coarse     -> build/space/coarse-*.txt (8 shards, appended, resumable)
+    python3 space.py run fine       -> build/space/fine-*.txt (points near label boundaries)
+    python3 space.py table          -> build/space/all.csv (points + measures + label)
+
+Steady vowels from build/space_probe (0.5 s, measured in 0.3-0.5 s). All measures are kept,
+so the labels (label()) can be re-thresholded without running again.
+"""
+import itertools, subprocess, sys
+from pathlib import Path
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+SPK = HERE.parents[1] / "speakers/fulkhisa-kanon/fulkhisa-kanon-v1-4-1.speaker"
+PROBE = HERE / "build/space_probe"
+OUT = HERE / "build/space"
+SHARDS = 8
+
+TA = [.25, .35, .455, .55, .65, .75]
+LCA = [.15, .25, .359, .45, .55, .65]
+IA = [.40, .52, .60, .684, .80, .95]
+PCA = [0, .05, .15]
+F0 = [round(150 * (460 / 150) ** (k / 7), 1) for k in range(8)]
+P = [400, 700, 1100, 1700]          # Pa
+VOWELS = ["a", "i", "u"]
+AXES = ["vowel", "f0", "p", "lca", "ia", "pca", "ta"]
+MEASURES = ["voiced", "f0m", "err", "ac", "dcmin", "cq", "h1h2", "shr", "hnr", "alt", "level", "strain", "cqf", "drop", "post"]
+
+
+def key(pt):
+    v, f0, p, lca, ia, pca, ta = pt
+    return f"{v}_{f0:g}_{p:g}_{lca:g}_{ia:g}_{pca:g}_{ta:g}"
+
+
+def coarse_points():
+    return list(itertools.product(VOWELS, F0, P, LCA, IA, PCA, TA))
+
+
+def done_keys():
+    s = set()
+    for f in OUT.glob("*-*.txt"):
+        for line in f.read_text().splitlines():
+            w = line.split()
+            if len(w) == 1 + len(MEASURES):
+                s.add(w[0])
+    return s
+
+
+def run(points, stage):
+    OUT.mkdir(parents=True, exist_ok=True)
+    for f in OUT.glob(f"{stage}-*.txt"):       # a run stopped mid-line leaves a partial last line
+        b = f.read_bytes()
+        if b and not b.endswith(b"\n"):
+            f.write_bytes(b[:b.rfind(b"\n") + 1])
+    done = done_keys()
+    todo = [p for p in points if key(p) not in done]
+    print(f"{stage}: {len(points)} points, {len(todo)} to run", flush=True)
+    procs = []
+    for k in range(SHARDS):
+        part = todo[k::SHARDS]
+        if not part:
+            continue
+        src = OUT / f"{stage}-{k}.in"
+        src.write_text("".join(f"{key(p)} {' '.join(map(str, p))}\n" for p in part))
+        procs.append(subprocess.Popen([str(PROBE), str(SPK)], stdin=open(src), stdout=open(OUT / f"{stage}-{k}.txt", "a"),
+                                      stderr=subprocess.DEVNULL))
+    for pr in procs:
+        pr.wait()
+    print(f"{stage}: done", flush=True)
+
+
+def load():
+    """All points measured so far: dict of numpy arrays (axes + measures)."""
+    rows = {}
+    for f in sorted(OUT.glob("*-*.txt")):
+        for line in f.read_text().splitlines():
+            w = line.split()
+            if len(w) != 1 + len(MEASURES):
+                continue
+            a = w[0].split("_")
+            rows[w[0]] = [a[0]] + [float(x) for x in a[1:]] + [float(x) for x in w[1:]]
+    cols = list(zip(*rows.values()))
+    d = {n: np.array(c) for n, c in zip(AXES + MEASURES, cols)}
+    d["vowel"] = d["vowel"].astype(str)
+    return d
+
+
+# Labels. Thresholds are first guesses, to be tuned by listening (space.compare.json).
+TH = dict(level_off=-55, voiced_off=0.5, ac_off=5.0,       # no vibration
+          alt_break=10.0, shr_break=-15.0, err_break=0.7,   # voice break (doubling, F0 lost)
+          dc_breathy=60.0, hnr_breathy=8.0,                 # breathy
+          cq_chest=0.30, h1h2_chest=10.0)                   # chest vs falsetto
+LABELS = ["off", "break", "breathy", "falsetto", "chest"]
+
+
+def label(d, th=TH):
+    n = len(d["f0"])
+    lab = np.full(n, "falsetto", dtype=object)
+    chest = (d["cq"] >= th["cq_chest"]) & (d["h1h2"] <= th["h1h2_chest"])
+    lab[chest] = "chest"
+    breathy = (d["dcmin"] >= th["dc_breathy"]) | (d["hnr"] < th["hnr_breathy"])
+    lab[breathy] = "breathy"
+    brk = (d["alt"] >= th["alt_break"]) | (d["shr"] >= th["shr_break"]) | (np.abs(d["err"]) >= th["err_break"])
+    lab[brk] = "break"
+    off = (d["voiced"] < th["voiced_off"]) | (d["level"] < th["level_off"]) | (d["ac"] < th["ac_off"])
+    lab[off] = "off"
+    return lab
+
+
+def fine_points(d, lab):
+    """Midpoints between grid neighbours (one axis apart) whose labels differ."""
+    grids = dict(f0=F0, p=P, lca=LCA, ia=IA, pca=PCA, ta=TA)
+    index = {key((d["vowel"][i], d["f0"][i], d["p"][i], d["lca"][i], d["ia"][i], d["pca"][i], d["ta"][i])): i
+             for i in range(len(d["f0"]))}
+    pts = set()
+    for i in range(len(d["f0"])):
+        pt = [d["vowel"][i]] + [d[a][i] for a in AXES[1:]]
+        for j, a in enumerate(AXES[1:], 1):
+            g = grids[a]
+            if pt[j] not in g:
+                continue
+            k = g.index(pt[j])
+            if k + 1 >= len(g):
+                continue
+            q = list(pt)
+            q[j] = g[k + 1]
+            o = index.get(key(q))
+            if o is None or lab[o] == lab[i]:
+                continue
+            m = list(pt)
+            m[j] = round(np.sqrt(g[k] * g[k + 1]), 1) if a in ("f0", "p") else round((g[k] + g[k + 1]) / 2, 4)
+            pts.add(tuple(m))
+    return sorted(pts)
+
+
+def main():
+    cmd = sys.argv[1]
+    if cmd == "run":
+        stage = sys.argv[2]
+        if stage == "coarse":
+            run(coarse_points(), stage)
+        else:
+            d = load()
+            run(fine_points(d, label(d)), stage)
+    elif cmd == "table":
+        d = load()
+        lab = label(d)
+        with open(OUT / "all.csv", "w") as f:
+            f.write(",".join(AXES + MEASURES + ["label"]) + "\n")
+            for i in range(len(lab)):
+                f.write(",".join(str(d[c][i]) for c in AXES + MEASURES) + f",{lab[i]}\n")
+        for l in LABELS:
+            print(f"{l:9} {np.mean(lab == l) * 100:5.1f} %")
+
+
+if __name__ == "__main__":
+    main()
