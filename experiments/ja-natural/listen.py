@@ -76,7 +76,7 @@ def main():
     for i, text in enumerate(F0_SET):
         rows = []
         for name, p in (("学習 F0 そのまま", off), ("＋句末規則", F.F0_RULES)):
-            b = R.build(text, A.ALLO, f0_fn=lambda u, s, g, p=p: F.learned_f0(text, u, s, g, model, p))
+            b = R.build(text, A.ALLO, f0_fn=lambda u, s, g, p=p: F.learned_f0(text, u, s, g, model, p), lengthen=p)
             rows.append(row(name, wav(f"f0-{i}-{'on' if p is F.F0_RULES else 'off'}", b), label(b)))
         parts.append(f"<h3>{html.escape(text)}</h3><table>{''.join(rows)}</table>")
     res = HERE / "results/compare-allo.json"

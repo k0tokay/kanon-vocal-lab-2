@@ -8,6 +8,8 @@
     build-mac/py.sh experiments/ja-natural/compare_allo.py     # 規則ごとの合成と z → results/compare-allo.json
     build-mac/py.sh experiments/ja-natural/listen.py           # 聴き比べページ → out/listen.html
     build-mac/py.sh experiments/ja-natural/render.py "文" out.wav g=fric N_place=1   # 1文
+    build-mac/py.sh experiments/ja-natural/question_rec.py local/2026-11-29/recordings/kotokay-question-ending.m4a      # 疑問文の句末の測定 → results/question-rec.json
+    build-mac/py.sh experiments/ja-natural/question_compare.py local/2026-11-29/recordings/kotokay-question-ending.m4a  # 「比べる」用 → out/question.compare.json
 
 `build-mac/py.sh` は main の checkout のもの。JVS の音声と `prosody-jvs.pkl`、`f0-model.pkl`、`consonant-articulation/out/jvs-measures.pkl` は main の checkout から読む（`jvs_allophones.MAIN`）。`out/` は git に入れない。
 
@@ -22,6 +24,9 @@
 | `compare_allo.py` | 規則を1つずつ入れた合成を、JVS と z で比べる |
 | `ctx_own.py` | 5文にない文脈（ん の後の z・r、母音・摩擦の前の N）を自作文で測る |
 | `listen.py` | 聴き比べページ |
+| `ja120.py` | **ja-1.2.0**（採用した規則）を、`speak.py` が走らせる順に並べた `intermediate(text, model)` |
+| `question_rec.py` | 本人の録音の疑問文の句末を測る（境界は手で付けた `LABELS`）。同じ物差しで合成も測る |
+| `question_compare.py` | 録音・ja-1.1.4・前・ja-1.2.0 の `.compare.json`（gui-core の `write_compare`） |
 
 
 `ctx_own.py`（自作 6 文の文脈別の測定 → results/ctx-own.json）も同じく実行できる。
@@ -161,7 +166,8 @@ Codex への作業指示は `local/2026-11-29/ja-natural-F0-Codex作業指示.md
 
 | 規則 | 中身 | 数値 |
 |---|---|---|
-| `question_rise` | 「？」「?」で終わる呼気段落（読点・句点ごとに OpenJTalk のポーズと対応させる）の最後のモーラ：母音の 35 % まで平ら、終わりで +7 半音 | 「そうですか？」の「か」の終わり −4.1 → +2.9 半音、「本当に？」−2.6 → +3.6 |
+| `question_lengthen` | 「？」「?」で終わる呼気段落の最後のモーラを 1.55 倍に（伸ばすのは最後の分節＝母音か ん）。分節の段階で、異音と F0 の前に | 最後のモーラ 1.35 → 2.09 モーラ（下の録音で 2.09 倍） |
+| `question_rise` | 「？」「?」で終わる呼気段落（読点・句点ごとに OpenJTalk のポーズと対応させる）の最後のモーラ：母音の 25 %（の は 65 %）まで平ら、終わりで +7 半音 | 「そうですか？」の「か」の終わり −4.1 → +2.9 半音、「本当に？」−2.6 → +3.6（ja-1.2.0 前の 35 % での値） |
 | `short_range` | 20 モーラ未満の文は、学習した形のまま、母音中央の SD を 2.5 半音まで広げる（4 倍まで） | 「はい」±0.7 → ±2.5 半音。「ありがとう」（SD が足りている）は変わらない |
 
 最初は短い文を Fujisaki の規則と混ぜたが、5 モーラの「ありがとう」で学習 F0 の形（振れ幅 8.9 半音）を崩したのでやめた。
@@ -170,17 +176,73 @@ Codex への作業指示は `local/2026-11-29/ja-natural-F0-Codex作業指示.md
 
 `learned_f0` は `speak.apply_learned` と同じ値を返す（両方の規則を切ったとき）。gui-core が移すときは、`intermediate()` の `apply_learned(...)` の代わりに `learned_f0(sentence["text"], ...)` を呼ぶ。
 
+### 疑問文の句末：本人の録音（`question_rec.py`）
+
+録音（`local/2026-11-29/recordings/kotokay-question-ending.m4a`、git に入れない）の 4 文から、疑問の呼気段落 5 つ。境界は手で付けた（JVS で学習した HMM は、雑音の多いこの録音では崩れた）。F0 は呼気段落の中央値に対する半音。「中心」は最後の母音の中央。
+
+| 句末 | 最後のモーラ | 他のモーラ比 | 1つ前の比 | 終わり−中心 | 減衰部まで−中心 | 上がり始め（母音の割合） |
+|---|---|---|---|---|---|---|
+| そうです**か**？ | 285 ms | 2.38 | 0.62（す は無声） | +8.5 | +8.8 | 0.47 |
+| 本当**に**？ | 210 ms | 2.42 | 1.10 | +4.2 | +4.2 | 0.34（n の間から上がり始めている） |
+| そうな**の**？ | 215 ms | 2.15 | 1.05 | +1.8 | +3.2 | 0.80 |
+| 誰から聞いた**の**？ | 175 ms | 1.46 | 0.75 | +1.0 | +5.6 | 0.68 |
+| どうした**の**？ | 230 ms | 2.06 | 1.25 | +8.9 | +5.3 | 0.70 |
+| 平均 | | **2.09** | 0.95 | +4.9 | **+5.4** | |
+
+- 長さ：疑問文の最後のモーラは他の約 2.1 倍。1つ前のモーラは伸びない。
+- 平叙文との比較：録音に平叙文はない。代わりに JVS 女性 51 名の 100 文で、文末のモーラは他の **1.41 倍**（中央値、4623 文）、読点の前は 1.87 倍。今の合成（`to_segments` の 1.35 倍）は平叙文の文末に合っている。疑問文はその 1.5 倍ほど。
+- 上昇：中心から終わりまで +4〜+9 半音。「の？」の上昇は遅く、声が弱まる減衰部に入ってから上がる（2 例）。「か？」は大きい（1 例）。
+- 「の？」「か？」「に？」：上がり始めは「の」が遅い（0.68〜0.80）、「か」「に」が早い（0.34〜0.47）。量の違いは 1〜3 例ずつで決められない。
+- 疑問詞の有無（誰・どう）による違いは、この 2 例では見えない。
+- 減衰部の F0 は Harvest が不確か（「どうしたの」は最後の 70 ms で 111 → 約 200 Hz に跳ぶ。オクターブ誤りの可能性がある）。
+
+規則を同じ物差しで測った値：
+
+| | 最後のモーラ比 | 終わり−中心 | 上がり始め（か・に / の） |
+|---|---|---|---|
+| 録音 | 2.09 | +4.9（減衰部まで +5.4） | 0.34〜0.47 / 0.68〜0.80 |
+| 前（伸長なし、35 % から） | 1.33 | +5.2〜+5.6 | 0.51 / 0.47〜0.53 |
+| ja-1.2.0 | 2.04〜2.09 | +5.3〜+6.8 | 0.47〜0.48 / 0.72〜0.74 |
+
+- +7 半音（終わりの節の値。PCHIP と最後 30 ms の中央値で、測ると +5〜+7）は録音と合っていたので変えない。
+- 変えたのは、伸長（1.55 倍）と、上がり始め（25 %、の は 65 %）。
+
+### 「比べる」で聴く（`question_compare.py`）
+
+条件は 4 つ、すべて音声ファイル（規則はまだ話者の設定ではないので）。A 録音（本人）、B ja-1.1.4（今のアプリ）、C 前（提案の異音＋上昇のみ）、D ja-1.2.0。音量はピークを揃えた。ファイルは `out/`（git に入れない。録音由来）。
+
+    build-mac/py.sh experiments/ja-natural/question_compare.py local/2026-11-29/recordings/kotokay-question-ending.m4a
+    app/start.sh --compare "$PWD/.claude/worktrees/ja-natural-ba40a8/experiments/ja-natural/out/question.compare.json"   # main の checkout で（gui-core がマージされた後。それまでは gui-core のワークツリーの app/start.sh）
+
+## ja-1.2.0：採用した規則（2026-11-29、ユーザーが聴いて「入れてよし」）
+
+ja-1.1.4 に足すもの。設定はすべて `allophones.ALLO` と `f0_rules.F0_RULES`。走らせる順は `ja120.intermediate`。
+
+| 順 | 規則 | 関数（純粋） | 中身 | 設定 |
+|---|---|---|---|---|
+| 1 | 疑問文の最後のモーラを伸ばす | `f0_rules.question_lengthen(text, units, spans, segments, F0_RULES)` → (segments, spans) | 「？」で終わる呼気段落の最後のモーラ × 1.55 | `question`, `question_stretch` |
+| 2 | ザ行の破擦化 [dz] | `allophones.apply(units, spans, segments, ALLO)` | ポーズ・ん・っ の後の z を d + z | `z_affricate` |
+| 3 | 撥音の鼻母音化 [ɰ̃] | 同上 ＋ `allophones.patch_score` | 母音・摩擦音の前の ん を M（`nasal-vowel` タグで軟口蓋を開く） | `N_place`, `N_vowel="M"` |
+| 4 | 短い文の振れ幅 | `f0_rules.learned_f0(...)` の中の `short_range` | 20 モーラ未満で、母音中央の SD を 2.5 半音まで | `short`, `short_full`, `short_sd`, `short_max_gain` |
+| 5 | 疑問文の句末の上昇 | `f0_rules.learned_f0(...)` の中の `question_rise` | 最後の母音の 25 %（の は 65 %）まで平ら、終わりで中心 +7 半音 | `rise_st`, `rise_from`, `rise_from_no` |
+
+採らなかったもの（`ALLO` で切ってある）：g の摩擦化・鼻音化、b の摩擦化、語頭の r、h の有声化、文末の ん の鼻母音化。理由は 4 節。
+
 ## gui-core が `speak.py` に移すもの
 
-1. `allophones.apply` を `to_segments` の後に（設定 `allo` を `SETTINGS` に足す）。
-2. `write_seg` を `allophones.write_seg` に（タグの timing を足すだけ）。
-3. `Generator.generate` で、`patch_score` の後に `allophones.patch_score`。
-4. F0 は `f0_rules.learned_f0`。
-5. 規則の名前は `ja-1.2.0` を提案（`RULES`）。
+`ja120.intermediate` が順番どおりの手本。
+
+1. `to_segments` の直後に `f0_rules.question_lengthen`（`text` が要る）。
+2. `allophones.apply` をその後に（設定 `allo` を `SETTINGS` に足す）。
+3. `write_seg` を `allophones.write_seg` に（タグの timing を足すだけ）。
+4. `Generator.generate` で、`patch_score` の後に `allophones.patch_score`。
+5. F0 は `f0_rules.learned_f0`（`apply_learned` の代わり）。
+6. `RULES` に `ja-1.2.0`。
 
 ## 注意
 
 - トークンが少ない（コーパス 5 文、自作 6 文）。自作文に JVS の録音はなく、JVS の文脈ごとの中央値と比べただけ。
 - 測り方は consonant-articulation の measure.py。アラインメントは HMM なので、短い子音で境界がずれる。
-- 聴取はしていない。z は統計の外れであって、聞こえの良さではない。
+- z は統計の外れであって、聞こえの良さではない。採否はユーザーが聴いて決めた（ja-1.2.0）。
+- 疑問文の数値は 1 人・5 句末。か・に は 1 例ずつ。
 - voiceactress100 の本文（`VA100`）が手元になかったので、100 文での合成はしていない（JVS 側の 100 文の測定はアラインメントだけで足りる）。

@@ -1,15 +1,17 @@
-"""Light F0 rules on top of the learned F0 of app_core.speak (pure functions, for speak.py).
+"""Light phrase-final rules on top of the learned F0 of app_core.speak (pure functions, for speak.py).
 
-The learned model (accent_f0) only saw read declaratives of 20-82 moras. Two rules cover what it
+The learned model (accent_f0) only saw read declaratives of 20-82 moras. Three rules cover what it
 cannot have learned:
 
-- `question_rise`: a breath group that ends in ？/? rises on its last mora (the model gives every
-  breath group a declarative fall).
+- `question_lengthen`: the last mora of a breath group that ends in ？/? is longer (its vowel takes
+  `question_stretch` x the mora it already has; on segments, before the F0).
+- `question_rise`: that mora rises (the model gives every breath group a declarative fall).
 - `short_range`: a sentence shorter than the training sentences keeps its learned shape but gets at
   least `short_sd` semitones of SD (the model gives "はい" a range of 1.4 semitones).
 
-`learned_f0(units, spans, segments, settings)` = speak.apply_learned with both rules; it returns
-t -> Hz like speak.apply_learned. All numbers are in F0_RULES.
+`learned_f0(units, spans, segments, settings)` = speak.apply_learned with the two F0 rules; it
+returns t -> Hz like speak.apply_learned. All numbers are in F0_RULES; question-rec.json (a
+recording of the user) and JVS set them (README, ja-1.2.0).
 """
 from __future__ import annotations
 
@@ -20,8 +22,9 @@ import numpy as np
 F0_RULES = {
     "question": True,
     "rise_st": 7.0,          # end of the last mora of a question re its own vowel centre
-    "rise_from": 0.35,       # the rise starts at this fraction of the last vowel (before: flat)
-    "question_stretch": 1.0, # (kept 1.0: speak.to_segments already lengthens the final mora by 1.35)
+    "rise_from": 0.25,       # the rise starts at this fraction of the last vowel (before: flat)
+    "rise_from_no": 0.65,    # ... when the last mora is の (it rises late)
+    "question_stretch": 1.55,# the last mora of a question x this (speak.to_segments gives it 1.35 mora)
     "short": True,
     "short_full": 20,        # moras: shorter sentences than this (the shortest one trained on)
     "short_sd": 2.5,         # semitones: their least SD over the vowel centres
@@ -80,6 +83,41 @@ def breath_last_moras(units) -> list[int]:
     return out
 
 
+def question_lengthen(text, units, spans, segments, p=F0_RULES):
+    """(segments, spans) with the last mora of each question breath group lengthened: its last
+    segment (the vowel, or ん) gets (question_stretch - 1) x the mora's duration, and everything
+    after it moves. Pure: new Segment objects; run after speak.to_segments, before the allophones."""
+    from dataclasses import replace  # noqa: PLC0415
+    from app_core.speak import Mora  # noqa: PLC0415
+    if not p.get("question") or p.get("question_stretch", 1.0) == 1.0:
+        return segments, spans
+    mk = marks(text, units)
+    idx = [i for i, u in enumerate(units) if isinstance(u, Mora)]
+    last = breath_last_moras(units)
+    segs = [replace(s) for s in segments]
+    spans = list(spans)
+    for g in sorted(range(len(last)), reverse=True):
+        if g >= len(mk) or not _is_question(mk[g]):
+            continue
+        i = idx[last[g]]
+        a, b = spans[i]
+        own = [k for k, s in enumerate(segs) if a - 1e-6 <= s.t0 < b - 1e-6]
+        if not own:
+            continue
+        d = (p["question_stretch"] - 1.0) * (b - a)
+        segs[own[-1]].duration += d
+        for s in segs[own[-1] + 1:]:
+            s.t0 += d
+        spans = [(x + (d if x >= b - 1e-9 else 0.0), y + (d if y >= b - 1e-9 else 0.0)) for x, y in spans]
+    return segs, spans
+
+
+def units_of(units):
+    """The moras of units, in order."""
+    from app_core.speak import Mora  # noqa: PLC0415
+    return [u for u in units if isinstance(u, Mora)]
+
+
 def question_rise(kn, units, spans, segments, mk, p=F0_RULES):
     """Add knots so that the last mora of each question breath group rises by rise_st."""
     from app_core.speak import Mora  # noqa: PLC0415
@@ -99,7 +137,8 @@ def question_rise(kn, units, spans, segments, mk, p=F0_RULES):
         else:  # a devoiced last mora: from the last knot before it
             prev = [x for x in kn if x[2] < m]
             base = prev[-1][1] if prev else 0.0
-        t_from = v0 + p["rise_from"] * (b - v0)
+        late = units_of(units)[m].consonant == "n" and units_of(units)[m].vowel == "o"
+        t_from = v0 + p["rise_from_no" if late else "rise_from"] * (b - v0)
         kn += [[t_from, base, m], [b - .01, base + p["rise_st"], m]]
     kn.sort(key=lambda x: x[0])
     return kn

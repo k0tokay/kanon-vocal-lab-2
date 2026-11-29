@@ -33,11 +33,15 @@ def speaker(path=SPEAKER):
     return _speakers[p]
 
 
-def build(text, allo=None, rate=1.0, f0="learned", f0_fn=None, units=None):
+def build(text, allo=None, rate=1.0, f0="learned", f0_fn=None, units=None, lengthen=None):
     """The intermediate of speak.intermediate (no edits), with the allophones.
-    f0_fn(units, spans, segments) -> t -> Hz replaces the F0 when given."""
+    f0_fn(units, spans, segments) -> t -> Hz replaces the F0 when given.
+    lengthen: F0_RULES-like settings for f0_rules.question_lengthen (None: none)."""
     units = units if units is not None else speak.parse_cached(text)
     segments, spans = speak.to_segments(units, rate=rate, japanese=True)
+    if lengthen:
+        import f0_rules  # noqa: PLC0415
+        segments, spans = f0_rules.question_lengthen(text, units, spans, segments, lengthen)
     segments = allophones.apply(units, spans, segments, allo or {})
     if f0_fn is not None:
         fn = f0_fn(units, spans, segments)
