@@ -66,10 +66,14 @@ export interface Sentence {
 /** Sentences to speak (`.talk.json`). */
 export interface Talk { path: string | null; order: string[]; sentences: Record<string, Sentence>; modified: boolean }
 /** A condition of a compare: a speaker file and generation settings. */
-export interface Condition {
-  id: string; speaker: string;
+/** What a compare compares: a speaker file spoken with settings, or an audio file
+ *  per sentence (played and measured, never synthesized). */
+export type Condition = SpeakerCondition | AudioCondition;
+export interface SpeakerCondition {
+  id: string; kind?: undefined; speaker: string;
   settings: { f0: "learned" | "rule"; rate: number; mean: number | null; range: number };
 }
+export interface AudioCondition { id: string; kind: "audio"; name: string; files: Record<string, string> }
 export interface RefSentence { id: string; group: "read" | "talk"; text: string }
 /** A blind round: the conditions of one sentence in a shuffled order, scored 1–5. */
 export interface Round {

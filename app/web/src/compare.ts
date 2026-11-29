@@ -120,11 +120,14 @@ export function shownOrder(st: CompareState): Condition[] {
   return st.active;
 }
 
-/** The name of a condition's speaker (the file's name without .speaker). */
-export const speakerName = (c: Condition) => c.speaker.split(/[\\/]/).pop()!.replace(/\.speaker$/, "");
+/** The name of a condition: its speaker's (the file's name without .speaker), or
+ *  an audio-file condition's own. */
+export const speakerName = (c: Condition) =>
+  c.kind === "audio" ? c.name : c.speaker.split(/[\\/]/).pop()!.replace(/\.speaker$/, "");
 
 /** The open speaker that is this condition's file, if any. */
 export function openSpeaker(c: Condition): string | null {
+  if (c.kind === "audio") return null;
   const sps = client.project?.speakers ?? {};
   const want = normPath(c.speaker);
   return Object.keys(sps).find((k) => sps[k].path && normPath(sps[k].path!) === want) ?? null;

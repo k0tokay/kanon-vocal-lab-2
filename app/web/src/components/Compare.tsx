@@ -11,7 +11,7 @@ import {
   cmpPlayer, compareView, gainOf, itemOf, openSpeaker, playCondition, refView, shownOrder, sounds, speakerName,
   switchTo, useCompare, warp, type CompareState,
 } from "../compare";
-import { client, type Condition } from "../store";
+import { client, type AudioCondition, type Condition, type SpeakerCondition } from "../store";
 import { ValueRow } from "./Params";
 import { useSize } from "./plots";
 
@@ -29,7 +29,8 @@ const LineKey = ({ i }: { i: number }) => (
   <svg width={24} height={8} className="cm-key"><line className={`cm-l${i % 4}`} x1={0} x2={24} y1={4} y2={4} /></svg>
 );
 
-function settingsText(t: T, c: Condition) {
+function settingsText(t: T, c: Condition, sentences: number) {
+  if (c.kind === "audio") return t("cmp.audio_files", { n: Object.keys(c.files).length, of: sentences });
   const s = c.settings;
   const parts = [t(s.f0 === "learned" ? "speak.f0_learned_short" : "speak.f0_rule_short")];
   if (s.rate !== 1) parts.push(`${s.rate}×`);
@@ -61,6 +62,7 @@ export function CondList({ t }: { t: T }) {
     compareView.set({ [k]: v[k].includes(id) ? v[k].filter((x) => x !== id) : [...v[k], id] });
   return (
     <div className="abody cm-list">
+      <CompareFile t={t} cid={cid} />
       <div className="cm-set">
         <button className="cm-row-set" aria-pressed={v.loud} onClick={() => compareView.set({ loud: !v.loud })}>
           <span>{t("cmp.loudness")}</span><span className="mono clip">{t(v.loud ? "cmp.loud_on" : "cmp.loud_off")}</span>
@@ -80,11 +82,11 @@ export function CondList({ t }: { t: T }) {
             <span className="k">{label(st, c)}</span>
             <span className="sw">{!st.blind && <LineKey i={styleIndex(st, c)} />}</span>
             <span className="txt">
-              <span className="t clip" title={c.speaker}>
+              <span className="t clip" title={c.kind === "audio" ? undefined : c.speaker}>
                 {st.blind ? t("cmp.hidden") : speakerName(c)}{openSpeaker(c) && !st.blind ? <span className="live" title={t("cmp.live")}> ●</span> : null}
               </span>
               <span className="mono clip d">
-                {st.blind ? "—" : settingsText(t, c)}
+                {st.blind ? "—" : settingsText(t, c, cmp.sentences.length)}
                 {!st.blind && r?.n ? " · " + t("cmp.mean_score", { m: r.mean!.toFixed(1), n: r.n }) : ""}
               </span>
             </span>
@@ -109,7 +111,11 @@ export function CondList({ t }: { t: T }) {
 function AddCondition({ t, cid, onDone }: { t: T; cid: string; onDone: () => void }) {
   const speakers = Object.keys(client.project?.speakers ?? {});
   const [path, setPath] = useState("");
-  const add = (speaker: string) => client.request<string>("op", { op: "compare.add_condition", args: { compare: cid, speaker } })
+  // a .speaker file is a speaker; anything else, a folder of <sentence id>.wav
+  const add = (speaker: string) => client.request<string>("op", {
+    op: "compare.add_condition",
+    args: { compare: cid, ...(speakers.includes(speaker) || /\.speaker$/.test(speaker) ? { speaker } : { audio: speaker }) },
+  })
     .then((id) => { compareView.set({ cond: id }); onDone(); })
     .catch((e: Error) => client.report(e));
   return (
@@ -316,7 +322,7 @@ export function TimeLine({ t }: { t: T }) {
         body = <polygon className={"wave" + (cmpPlayer.playing === c.id ? " on" : "")} points={top + bot} />;
       } else if (!it.error) body = <text x={4} y={28}>{t("cmp.making_one")}</text>;
       const name = st.blind ? label(st, c) : `${c.id} · ${speakerName(c)}`;
-      return { c, name, sub: st.blind ? "" : settingsText(t, c), body };
+      return { c, name, sub: st.blind ? "" : settingsText(t, c, st.cmp!.sentences.length), body };
     });
 
     // F0 of every condition on the reference time
@@ -526,6 +532,10 @@ export function CondSettingsInfo() {
 
 /** The settings of the chosen condition, under its row in the list. */
 function CondDetail({ t, st, cid, c }: { t: T; st: CompareState; cid: string; c: Condition }) {
+  return c.kind === "audio" ? <AudioDetail t={t} st={st} cid={cid} c={c} /> : <SpeakerDetail t={t} st={st} cid={cid} c={c} />;
+}
+
+function SpeakerDetail({ t, st, cid, c }: { t: T; st: CompareState; cid: string; c: SpeakerCondition }) {
   const [path, setPath] = useState<string | null>(null);
   const pathRef = useRef<HTMLInputElement>(null);
   const base = { compare: cid, condition: c.id };
@@ -577,6 +587,84 @@ function CondDetail({ t, st, cid, c }: { t: T; st: CompareState; cid: string; c:
           <button className="tbtn danger" onClick={() => void client.op("compare.delete_condition", base)}>{t("cmp.delete_cond")}</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** An audio-file condition: its name, its folder, and which sentences have a file. */
+function AudioDetail({ t, st, cid, c }: { t: T; st: CompareState; cid: string; c: AudioCondition }) {
+  const base = { compare: cid, condition: c.id };
+  const set = (key: string, value: unknown) => void client.op("compare.set_condition", { ...base, key, value });
+  const files = Object.values(c.files);
+  const folder = files.length ? files[0].replace(/[\\/][^\\/]*$/, "") : "";
+  return (
+    <div className="params cm-detail" onClick={(e) => e.stopPropagation()}>
+      <div className="group">
+        <TextRow label={t("cmp.name")} value={c.name} onCommit={(v) => set("name", v)} />
+        <TextRow label={t("cmp.folder")} value={folder} onCommit={(v) => set("folder", v)} />
+        <p className="sp-note">{t("cmp.audio_note")}</p>
+      </div>
+      <div className="group cm-files">
+        {st.cmp!.sentences.map((s) => (
+          <div key={s.id} className="param wide" title={c.files[s.id]}>
+            <span className="mono clip">{s.id}</span>
+            <span className={"mono clip" + (c.files[s.id] ? "" : " missing")}>
+              {c.files[s.id] ? c.files[s.id].split(/[\\/]/).pop() : t("cmp.no_file")}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="group">
+        <div className="sp-cmds">
+          <button className="tbtn danger" onClick={() => void client.op("compare.delete_condition", base)}>{t("cmp.delete_cond")}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TextRow({ label, value, onCommit }: { label: string; value: string; onCommit: (v: string) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const ref = useRef<HTMLInputElement>(null);
+  return (
+    <div className="param wide">
+      <span className="mono clip">{label}</span>
+      <input ref={ref} className="v mono cm-path" value={text ?? value} title={value} aria-label={label}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") ref.current?.blur(); if (e.key === "Escape") setText(null); }}
+        onBlur={() => { if (text !== null && text.trim() && text.trim() !== value) onCommit(text.trim()); setText(null); }} />
+    </div>
+  );
+}
+
+/** Which compare the workspace shows (when several are open), and opening a
+ *  `.compare.json` (one an experiment wrote, say). */
+function CompareFile({ t, cid }: { t: T; cid: string }) {
+  const [path, setPath] = useState<string | null>(null);
+  const cs = client.project?.compares ?? {};
+  const open = () => {
+    const p = path?.trim();
+    if (!p) { setPath(null); return; }
+    client.request<string>("open_compare", { path: p })
+      .then((id) => { compareView.set({ compare: id, sentence: null, cond: null, solo: [], mute: [] }); setPath(null); })
+      .catch((e: Error) => client.report(e));
+  };
+  return (
+    <div className="cm-file">
+      {path === null ? (
+        <>
+          <select className="pick mono" value={cid} aria-label={t("cmp.compare")} title={cs[cid]?.path ?? undefined}
+            onChange={(e) => compareView.set({ compare: e.target.value, sentence: null, cond: null, solo: [], mute: [] })}>
+            {Object.keys(cs).map((k) => <option key={k} value={k}>{k}</option>)}
+          </select>
+          <button className="tbtn framed" onClick={() => setPath("")}>{t("cmp.open")}</button>
+        </>
+      ) : (
+        <input className="mono" autoFocus value={path} placeholder={t("cmp.open_path")} aria-label={t("cmp.open_path")}
+          onChange={(e) => setPath(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") open(); if (e.key === "Escape") setPath(null); }}
+          onBlur={() => { if (!path.trim()) setPath(null); }} />
+      )}
     </div>
   );
 }
