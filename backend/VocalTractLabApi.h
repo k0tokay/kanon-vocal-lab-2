@@ -505,6 +505,18 @@ C_EXPORT int vtlAnatomyXmlForParams(const char *speakerFileName, double *values,
   char *xml, int size);
 
 // ****************************************************************************
+// vtlAnatomyParamsForAge: the 13 anatomy parameters VTL's GUI gives for an age
+//   (in months, at least 12) and sex (AnatomyParams::calcFromAge), clipped.
+// vtlAdaptArticulation: a vocal tract shape (NUM_PARAMS values) of VTL's
+//   reference vocal tract moved to the anatomy of the 13 parameters
+//   (AnatomyParams::adaptArticulation, as VTL's GUI does with the shape list).
+// Both return 0.
+// ****************************************************************************
+
+C_EXPORT int vtlAnatomyParamsForAge(int ageMonths, int isMale, double *values);
+C_EXPORT int vtlAdaptArticulation(double *anatomyValues, double *oldParams, double *newParams);
+
+// ****************************************************************************
 // These are several functions to globally change a parameter in a gestural 
 // score. The gestural score is read from the input file, manipulated with the
 // given parameter, and then written into the output file.

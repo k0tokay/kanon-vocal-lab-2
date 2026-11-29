@@ -405,4 +405,4 @@ def gesture_add(ctx: Context, score: str, sequence: str, time: float, duration: 
     return i + (1 if left >= MIN_DURATION else 0)
 
 
-from . import anatomy  # noqa: E402,F401  (registers anatomy.set_params)
+from . import anatomy, shape_keep  # noqa: E402,F401  (registers the anatomy operations)

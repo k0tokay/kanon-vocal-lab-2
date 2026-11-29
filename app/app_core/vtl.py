@@ -112,6 +112,10 @@ class Backend:
         if self.has_anatomy:
             L.vtlGetAnatomyParams.argtypes = [ct.c_char_p, ct.c_char_p, _D, _D, _D]
             L.vtlAnatomyXmlForParams.argtypes = [ct.c_char_p, _D, ct.c_char_p, ct.c_int]
+        self.has_age = hasattr(L, "vtlAnatomyParamsForAge")
+        if self.has_age:
+            L.vtlAnatomyParamsForAge.argtypes = [ct.c_int, ct.c_int, _D]
+            L.vtlAdaptArticulation.argtypes = [_D, _D, _D]
         self.L = L
         self.lock = threading.RLock()
         self._key: str | None = None
@@ -202,6 +206,27 @@ class Backend:
             if self.L.vtlAnatomyXmlForParams(f, _p(v), buf, len(buf)) != 0:
                 raise RuntimeError("vtlAnatomyXmlForParams failed")
             return buf.value.decode(), v
+
+    def anatomy_for_age(self, months: int, male: bool) -> np.ndarray:
+        """The 13 parameters VTL's GUI gives for an age (months) and sex (calcFromAge)."""
+        if not self.has_age:
+            raise RuntimeError(f"{self.lib_path} has no vtlAnatomyParamsForAge: rebuild build-mac/gui")
+        with self.lock:
+            v = _arr(self.L.vtlNumAnatomyParams())
+            self.L.vtlAnatomyParamsForAge(int(months), 1 if male else 0, _p(v))
+            return v
+
+    def adapt_shape(self, anatomy_values, params) -> np.ndarray:
+        """A shape of VTL's reference vocal tract moved to the anatomy of the 13
+        parameters (adaptArticulation, as VTL's GUI does to its shape list)."""
+        if not self.has_age:
+            raise RuntimeError(f"{self.lib_path} has no vtlAdaptArticulation: rebuild build-mac/gui")
+        a = np.ascontiguousarray(anatomy_values, dtype=np.float64)
+        x = np.ascontiguousarray(params, dtype=np.float64)
+        y = np.empty_like(x)
+        with self.lock:
+            self.L.vtlAdaptArticulation(_p(a), _p(x), _p(y))
+        return y
 
     # -- queries --------------------------------------------------------------
 

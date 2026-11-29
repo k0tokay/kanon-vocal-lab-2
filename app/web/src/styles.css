@@ -488,3 +488,32 @@ svg.fill { position: absolute; inset: 0; display: block; width: 100%; height: 10
 .cm-measure .cm-hint { border-top: 0; }
 .param input.cm-path { grid-column: 2 / 4; text-align: left; border: 0; border-bottom: var(--rule-thin); background: none; height: 24px; }
 .param input.cm-path:focus { outline: none; border-bottom: 2px solid var(--accent); background: var(--paper-2); }
+
+/* the vocal tract workspace (Anatomy.tsx) */
+.an-dim { color: var(--ink-2); font-size: var(--t-small); line-height: var(--lh-small); }
+.params .an-dim { margin: 0 var(--s2); }
+.an-cmds { display: flex; align-items: baseline; gap: var(--s2); margin: var(--s1) 0 var(--s2); min-width: 0; }
+.an-cmds .tbtn { flex: 0 0 auto; }
+.an-cmds .an-dim { flex: 1 1 auto; min-width: 0; margin: 0; }
+.param input.an-num { text-align: right; border: 0; border-bottom: var(--rule-thin); background: none; height: 24px; color: var(--ink); min-width: 0; width: 100%; }
+.param input.an-num:focus { outline: none; border-bottom: 2px solid var(--accent); background: var(--paper-2); }
+.param .an-sex { grid-column: 3 / 4; }
+.an-fold { font-family: var(--font-text); font-weight: 600; font-size: var(--t-small); padding: 0; color: var(--ink-2); }
+.an-file { font-size: var(--t-small); line-height: var(--lh-small); }
+.an-frow { display: grid; grid-template-columns: minmax(0, 8em) minmax(0, 1fr); gap: var(--s2); border-bottom: var(--rule-thin); padding: 2px 0; }
+.an-path { color: var(--ink-2); }
+.an-vals { min-width: 0; overflow-wrap: anywhere; }
+.an-ed { color: var(--accent); font-weight: 600; }
+.an-modes { display: flex; flex-wrap: wrap; gap: var(--s1); margin-bottom: var(--s1); }
+.an-modes .hbtn { border: var(--rule-thin); padding: 0 var(--s2); font-family: var(--font-text); }
+.an-modes .hbtn[aria-pressed="true"] { border: var(--layer); }
+.an-marks { display: grid; grid-template-columns: repeat(auto-fill, minmax(9em, 1fr)); gap: 0 var(--s2); margin: var(--s1) 0 var(--s2); }
+.an-mark { display: flex; gap: var(--s1); text-align: left; min-width: 0; color: var(--ink); }
+.an-mark.off, .an-ok.off { color: var(--ink-2); }
+.an-mark.lost, .an-ok.lost { color: var(--vermilion); }
+.an-mark.kept, .an-ok.kept { color: var(--accent); }
+.an-warn { color: var(--vermilion); }
+.an-effect table + table { margin-top: var(--s3); }
+.an-effect tr { cursor: pointer; }
+.an-effect td .clip { display: inline-block; max-width: 14em; vertical-align: bottom; }
+.shape-filter { display: flex; gap: var(--s1); padding: var(--s1) var(--s2); border-bottom: var(--rule-thin); }

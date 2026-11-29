@@ -23,7 +23,9 @@ const split = (dir: Split["dir"], sizes: number[], children: Node[]): Split =>
 export function defaultLayout(workspace: string): Node {
   switch (workspace) {
     case "tract":
-      return split("row", [0.6, 0.4], [leaf("tract"), leaf("anatomy")]);
+      return split("row", [0.27, 0.43, 0.3], [
+        leaf("anatomy"), split("column", [0.6, 0.4], [leaf("tract"), leaf("keep")]), leaf("effect"),
+      ]);
     case "glottis":
       return split("row", [0.62, 0.38], [
         split("column", [0.56, 0.44], [leaf("gwave"), split("row", [0.55, 0.45], [leaf("gmodels"), leaf("gshapes")])]),
@@ -184,6 +186,15 @@ function renameOnce() {
   } catch { /* storage unavailable */ }
 }
 renameOnce();
+
+/** The vocal tract workspace got its keep and effect editors (2026-11-29): a layout
+ *  of it kept before starts again from the default. `ui.layout.tract.v` = "2". */
+try {
+  if (localStorage.getItem("ui.layout.tract.v") !== "2") {
+    if (!(localStorage.getItem(KEY("tract")) ?? "").includes('"keep"')) localStorage.removeItem(KEY("tract"));
+    localStorage.setItem("ui.layout.tract.v", "2");
+  }
+} catch { /* storage unavailable */ }
 
 function valid(n: unknown, editors: Set<string>): n is Node {
   const x = n as Node;

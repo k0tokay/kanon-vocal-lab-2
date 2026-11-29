@@ -52,12 +52,30 @@ type Dialog =
   | { type: "confirm"; title: string; message: string; ok: string; run: () => Promise<unknown> };
 
 /** The shapes of the vocal tract (kind "tract") or of one glottis model (kind "glottis"). */
+type ShapeFilter = "all" | "vowels" | "consonants";
+const FILTER_KEY = "ui.shapes.filter";
+function loadFilter(): ShapeFilter {
+  try {
+    const v = localStorage.getItem(FILTER_KEY);
+    if (v === "vowels" || v === "consonants") return v;
+  } catch { /* ignore */ }
+  return "all";
+}
+
+/** A vowel shape by VTL's naming: consonants are "tt-…", "tb-…", "ll-…(a)" and the like. */
+export function isVowel(name: string) {
+  return !name.includes("-") && !name.includes("(");
+}
+
 export function ShapeList({ t, speaker, kind, model, names, selected, edited, onSelect }: {
   t: T; speaker: string; kind: "tract" | "glottis"; model?: string;
   names: string[]; selected: string | null; edited: Set<string>; onSelect: (name: string) => void;
 }) {
   useClient();
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [filter, setFilterState] = useState<ShapeFilter>(() => loadFilter());
+  const setFilter = (f: ShapeFilter) => { setFilterState(f); try { localStorage.setItem(FILTER_KEY, f); } catch { /* ignore */ } };
+  const shown = kind === "tract" ? names.filter((n) => filter === "all" || (filter === "vowels") === isVowel(n)) : names;
   const base = { speaker, ...(kind === "glottis" && model ? { model } : {}) };
   const what = (n: string): Address => (kind === "tract" ? ["tract_shape", n] : ["glottis_shape", model!, n]);
   // run an operation; its error goes back to the dialog (e.g. a name that is taken)
@@ -87,7 +105,15 @@ export function ShapeList({ t, speaker, kind, model, names, selected, edited, on
 
   return (
     <div className="list">
-      {names.map((n) => (
+      {kind === "tract" && (
+        <div className="shape-filter" role="radiogroup" aria-label={t("shape.filter")}>
+          {(["all", "vowels", "consonants"] as ShapeFilter[]).map((f) => (
+            <button key={f} className="hbtn" role="radio" aria-checked={filter === f} aria-pressed={filter === f}
+              onClick={() => setFilter(f)}>{t("shape.filter." + f)}</button>
+          ))}
+        </div>
+      )}
+      {shown.map((n) => (
         <Row key={n} t={t} name={n} sel={n === selected} edited={edited.has(n)} level={client.statusOf(speaker, what(n))}
           onSelect={() => onSelect(n)} menu={menu(n)} />
       ))}

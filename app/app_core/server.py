@@ -147,7 +147,19 @@ def handle(project: Project, msg: dict):
         out["groups"] = anatomy.GROUPS
         out["saved"] = (anatomy.params(anatomy.saved_speaker(project, sid))["values"]
                         if anatomy.anatomy_edited(project, sid) else None)
+        out["scale"] = anatomy.scale_of(project.speakers[sid], anatomy.saved_all(project, sid))
+        out["scale_range"] = list(anatomy.SCALE_RANGE)
         return out
+    if kind == "anatomy_age":
+        return {"values": anatomy.age_params(msg["years"], msg.get("male", False))}
+    if kind == "anatomy_file":
+        sid = msg["speaker"]
+        return {"rows": anatomy.file_values(project.speakers[sid], anatomy.saved_all(project, sid))}
+    if kind == "anatomy_keep":
+        from . import shape_keep
+        p = shape_keep.plan(project, msg["speaker"], msg.get("mode", "as_is"), msg.get("target", "all"),
+                            msg.get("selected"))
+        return {k: v for k, v in p.items() if k != "shapes"} | {"changed": sorted(p["shapes"])}
     if kind == "score_sound":
         return SCORE.sound(project, msg)[1]
     if kind == "score_tract":
@@ -489,7 +501,8 @@ def make_app(project: Project) -> web.Application:
                 try:
                     msg = json.loads(m.data)
                     if msg.get("kind") in ("compute", "glottis_wave", "score_sound", "score_tract", "score_curves",
-                                           "talk_view", "open_talk_score", "compare_view", "compare_sound", "export_wav"):
+                                           "talk_view", "open_talk_score", "compare_view", "compare_sound", "export_wav",
+                                           "anatomy_keep", "anatomy_file"):
                         # off the event loop: a synthesis may hold VTL for a second
                         tasks.add(t := asyncio.create_task(compute_reply(msg)))
                         t.add_done_callback(tasks.discard)

@@ -1909,3 +1909,24 @@ int vtlAnatomyXmlForParams(const char *speakerFileName, double *values,
   memcpy(xml, s.c_str(), s.size() + 1);
   return 0;
 }
+
+int vtlAnatomyParamsForAge(int ageMonths, int isMale, double *values)
+{
+  AnatomyParams a;
+  a.calcFromAge(ageMonths, isMale != 0);
+  a.restrictParams();
+  for (int i = 0; i < AnatomyParams::NUM_ANATOMY_PARAMS; i++) { values[i] = a.param[i].x; }
+  return 0;
+}
+
+int vtlAdaptArticulation(double *anatomyValues, double *oldParams, double *newParams)
+{
+  AnatomyParams a;
+  for (int i = 0; i < AnatomyParams::NUM_ANATOMY_PARAMS; i++) { a.param[i].x = anatomyValues[i]; }
+  a.restrictParams();
+  for (int i = 0; i < VocalTract::NUM_PARAMS; i++) { newParams[i] = oldParams[i]; }
+  a.adaptArticulation(oldParams, newParams);
+  return 0;
+}
+
+// ****************************************************************************
