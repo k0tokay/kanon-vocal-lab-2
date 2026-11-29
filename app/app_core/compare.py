@@ -54,7 +54,7 @@ REFERENCE_SET = [
 GROUPS = ("read", "talk")
 
 # The settings a condition has (a subset of the sentence's, see speak.SETTINGS).
-COND_SETTINGS = ("f0", "rate", "mean", "range", "pressure", "pressure_ref", "pressure_k", "glottis")
+COND_SETTINGS = ("f0", "rate", "mean", "range")
 SCORES = (1, 2, 3, 4, 5)
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
@@ -88,7 +88,8 @@ class Compare:
         for c in self.conditions:  # paths in the file are relative to it
             p = Path(c["speaker"]).expanduser()
             c["speaker"] = str(p if p.is_absolute() else (base / p).resolve())
-            c["settings"] = {k: speak.SETTINGS[k] for k in COND_SETTINGS} | (c.get("settings") or {})
+            got = c.get("settings") or {}  # settings no longer made (the glottis control) are dropped
+            c["settings"] = {k: got.get(k, speak.SETTINGS[k]) for k in COND_SETTINGS}
 
     @classmethod
     def load(cls, path: str | Path) -> "Compare":

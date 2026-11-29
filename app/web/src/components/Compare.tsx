@@ -13,7 +13,6 @@ import {
 } from "../compare";
 import { client, type Condition } from "../store";
 import { ValueRow } from "./Params";
-import { GlottisRows } from "./Speak";
 import { useSize } from "./plots";
 
 function Empty({ t, text }: { t: T; text?: string }) {
@@ -36,10 +35,6 @@ function settingsText(t: T, c: Condition) {
   if (s.rate !== 1) parts.push(`${s.rate}×`);
   if (s.mean !== null) parts.push(`${Math.round(s.mean)} Hz`);
   if (s.range !== 1) parts.push(t("cmp.range_x", { x: s.range }));
-  if (s.pressure === "f0") parts.push(t("speak.pressure_f0"));
-  if (s.pressure === "f0sq") parts.push(t("speak.pressure_f0sq"));
-  if (s.pressure === "f0k") parts.push(`∝ F0^${s.pressure_k ?? 1.5}`);
-  if (s.glottis && s.glottis !== "none") parts.push(s.glottis);
   return parts.join(" · ");
 }
 
@@ -579,7 +574,6 @@ export function CondSettings({ t }: { t: T }) {
           <button className="tbtn" disabled={s.mean === null} onClick={() => set("mean", null)}>{t("speak.mean_auto")}</button>
         </div>
       </div>
-      <GlottisRows t={t} st={s} set={set} op="compare.set_condition" args={base} speaker={open} />
       <div className="group">
         <div className="sp-cmds">
           <button className="tbtn danger" onClick={() => void client.op("compare.delete_condition", base)}>{t("cmp.delete_cond")}</button>

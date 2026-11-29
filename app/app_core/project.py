@@ -21,7 +21,6 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from . import glottis_control
 from . import operators  # noqa: F401  (registers the operations)
 from .names import APP_ID
 from .ops import OPERATORS, Change, Context, History, OpsNamespace, Step
@@ -578,11 +577,6 @@ class Project:
             "compares": {cid: c.to_json() | {
                 "modified": self.is_modified(cid),
             } for cid, c in self.compares.items()},
-            "glottis_controls": list(glottis_control.CONTROLS),
-            # control -> speaker -> the glottal shapes it needs and the speaker lacks
-            "glottis_missing": {n: {sid: m for sid, sp in self.speakers.items()
-                                    if (m := glottis_control.missing(n, sp.selected_glottis.shapes))}
-                                for n in glottis_control.CONTROLS},
             "history": self.history.state(),
             "operations": {n: {"label": o.label, "doc": o.doc} for n, o in OPERATORS.items()},
         }
