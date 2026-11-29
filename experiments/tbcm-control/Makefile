@@ -6,6 +6,8 @@ CXXFLAGS = -std=c++14 -O2 -w -I$(B)
 all: build/ges_probe build/posture_map build/space_probe
 build/posture_map: posture_map.cpp $(OBJ) $(B)/VocalTractLabApi.cpp
 	$(CXX) $(CXXFLAGS) posture_map.cpp $(OBJ) -o $@
+build/tract_imp: tract_imp.cpp $(OBJ) $(B)/VocalTractLabApi.cpp
+	$(CXX) $(CXXFLAGS) tract_imp.cpp $(OBJ) -o $@
 build/space_wav: space_probe.cpp $(OBJ) $(B)/VocalTractLabApi.cpp
 	$(CXX) $(CXXFLAGS) space_probe.cpp $(OBJ) -o $@
 build/space_probe: space_probe.cpp $(OBJ) $(B)/VocalTractLabApi.cpp
