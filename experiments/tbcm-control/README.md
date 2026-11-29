@@ -327,7 +327,116 @@ text = gc.write_ges(text, seqs)      # .ges の文字列で扱うとき(gc.read_
 
 ### 試聴
 
-[results/listen-ctl.html](results/listen-ctl.html) に，グライド(/a/ /i/)，7 文，F0 を 5 半音上げた 7 文を並べた．アプリの「比べる」で聴くには，gui-core が `glottal_control.control` を「生成の設定」に移す必要がある(`app/` はこのブランチでは触っていない)．
+[results/listen-ctl.html](results/listen-ctl.html) に，グライド(/a/ /i/)，7 文，F0 を 5 半音上げた 7 文を並べた(古い．今は次の節の「比べる」で聴く)．
+
+`.ges` を書き換えるこの関数は，次の節の声門モデルに置き換えた．評価のスクリプト(ctl_eval.py，reg_eval.py)が使うので残す．
+
+
+## 高水準の声門モデル(2026-11-29)
+
+方針(ユーザー)：肺圧と声区は `.ges` の書き換えでなく，TBCM を包む声門モデルの中で決める．話者を選ぶだけで「話す」「比べる」に効くように．
+
+### 方程式
+
+今の TBCM が解いている式は [方程式.md](方程式.md)．記号の表，式ごとの関数と行，原論文との違い(◆)とこのリポジトリで足したところ(★)．
+
+### モデル
+
+[backend/HighLevelBodyCoverGlottis.h](../../backend/HighLevelBodyCoverGlottis.h)．名前は「High-level body-cover glottis」(仮)．
+
+- TBCM(BodyCoverGlottis)を継承する．毎サンプル，ジェスチャから来た制御パラメタのうち肺圧と TA を書き換えてから TBCM に渡す．
+- 子音は声門形状の外転で見分ける．
+  - 重み w = clamp((max(0, a_LCA基準 − LCA − IA) + PCA) / 幅, 0, 1)．
+  - Kanon の modal は LCA+IA = 1.04 なので w = 0．有声摩擦は .80 で w = 1．
+- 静的パラメタ(19–31．18 は F0 補正の利得)
+
+| 番号 | 名前 | 既定 | 意味 |
+|---|---|---|---|
+| 19 | Pressure F0 exponent | 0 | k．肺圧 = ジェスチャの肺圧 × (F0/F0ref)^k |
+| 20 | Pressure reference F0 | 220 Hz | F0ref |
+| 21 | Pressure F0 smoothing | 50 ms | ln F0 の一次の低域通過の時定数 |
+| 22, 23 | Pressure min / max ratio | .5 / 2.5 | 比の範囲 |
+| 24 | Consonant pressure floor | 1 | 子音(w)の間は比をこれより下げない．0 で無効 |
+| 25 | Register TA rise | 0 | 母音で TA に足す量の最大．(1 − w) を掛ける |
+| 26 | Register break F0 | 330 Hz | TA が半分上がる F0 |
+| 27 | Register width | 2 st | シグモイドの幅 |
+| 28 | Register hysteresis | 0 st | 上りと下りで境をずらす量 |
+| 29 | Register time constant | 20 ms | TA の上げ下げの時定数 |
+| 30, 31 | Consonant adduction / width | 1.0 / .1 | 子音の重みの基準と幅 |
+
+- 既定値(k = 0，TA rise = 0)では TBCM と同じ出力になる．
+- 導出パラメタ：Pressure ratio，TA rise，Consonant weight．
+- API(`vtlInitialize`，チューブ列の合成)と `Synthesizer` の読み込みに登録した．
+- 話者ファイルの声門モデルは 5 つになる．
+  - このビルドより古いライブラリは 5 つ目を読まずに既定(Geometric glottis 2025)で鳴らす．
+  - wx の GUI(`GUI/`)の一覧には入れていない．
+
+### 同じ出力の確認
+
+[check_identity.py](check_identity.py)：v1.4.1 の声門モデルを 1 つずつ選び，2 文を別のビルドの ges_probe と比べる．
+
+| 比べた相手 | GG2025 | GG2019 | Triangular | TBCM | 新モデル(既定値) vs 古い TBCM |
+|---|---|---|---|---|---|
+| このブランチの 1 つ前(b788ee6 の後) | 同じ | 同じ | 同じ | 同じ | 同じ |
+| main | 同じ ※ | 同じ | 同じ | 同じ | 同じ |
+
+- ※ GG2025 は同じビルドでも実行ごとに 2 通りの出力になる(既存の非決定性．`rand()` を使う箇所がある)．main とこのブランチで同じ 2 通りが出る．
+- main の API にある `vtlGesturalScoreToTractParams` をこのブランチにコピーした．アプリがこのライブラリで動くように．
+
+### chest-keep の破綻：どこで何が起きるか
+
+測り方は [breakdown.py](breakdown.py)(7 文，そのままと 5 半音上げ)と [stability.py](stability.py)(定常母音，F0 × TA × 肺圧の上限)．
+
+| 候補 | F0 の跳び(そのまま / +5 st) | 周期の交互(そのまま / +5 st) |
+|---|---|---|
+| v1.4.1 | 2.6 / 3.7 % | 0.64 / 1.07 % |
+| `.ges` の chest-keep(TA の段) | 4.7 / 4.2 % | 0.85 / 1.35 % |
+| 新モデル pressure | 5.3 / 4.9 % | 0.65 / 0.73 % |
+| 新モデル chest-keep(TA → .60，比 ≤ 2.5) | 4.3 / 4.6 % | 0.55 / **1.41 %** |
+| 新モデル chest-keep-2(TA → .53，比 ≤ 1.8) | 5.4 / 3.5 % | 0.64 / **0.59 %** |
+
+- F0 の跳び：母音の中の 10 ms 窓のうち，その母音の中央値から 1 半音以上ずれる割合．
+- 周期の交互：長短が 4 % 以上ずつ交互になる周期の割合(周期の倍化，濁った・割れた声)．
+- 破綻の正体は**周期の倍化**．+5 st の「雨が」の /e/(393 Hz，TA .55–.57，肺圧 1.6–1.9 kPa)などで起きる．
+  - 定常母音では 380 Hz 付近の狭い帯で起きる．/a/ /e/ は TA ≥ .50 で 5–7 %．/i/ は modal(TA .455)のままだと 380–420 Hz で 50 %．
+  - 肺圧の上限を下げると消えるが，下げすぎると高い TA で振動が止まる(比 1.3 で TA .56 は 420 Hz で止まる)．
+  - TA .53 と比の上限 1.8 で，/a/ 0 %，/e/ 4 %(380 Hz のみ)，/i/ 1–2 %．
+- 段の TA は原因ではなかった．TA の変化の速さは v1.4.1 と同じで，クリックもない．
+- 残る問題：肺圧を F0 に沿わせると，F0 の跳びが 2.6 → 4–5 % に増える．
+  - k = 0(声区だけ)なら 3.1 %．子音の下限をなくすと 3.7–3.9 %．
+  - 予測の補正(開ループの誤差を圧で差し引く)も F0 補正の利得を下げるのも効かなかった．開ループの誤差は圧より F0 と母音で大きく変わり(/i/ は 340 Hz 付近に張りつく)，1 つの式で差し引けない．[calib.py](calib.py)．
+
+### 候補の話者(noygmae-b)
+
+[make_high_level.py](make_high_level.py) で作る．中身は v1.4.1 の声道と TBCM に，新モデルを 5 つ目として足して選んだもの．
+
+| ファイル | 肺圧 | 声区 |
+|---|---|---|
+| [noygmae-b-v1-0-0-pressure](../../speakers/noygmae-b/noygmae-b-v1-0-0-pressure.speaker) | (F0/220)^1.5，.5–2.5 | なし(modal のまま) |
+| [noygmae-b-v1-0-0-chest-keep](../../speakers/noygmae-b/noygmae-b-v1-0-0-chest-keep.speaker) | 同上 | TA .455 → .60，330 Hz，幅 2 st(`.ges` 版と同じ設定) |
+| [noygmae-b-v1-0-0-chest-keep-2](../../speakers/noygmae-b/noygmae-b-v1-0-0-chest-keep-2.speaker) | 同上，上限 1.8 | TA .455 → .53 |
+
+- どれを noygmae-b-v1-0-0 にするかは聴いて決める．
+
+### 比べるで聴く
+
+[high-level.compare.json](high-level.compare.json)：基準の 10 文 × 7 条件．
+
+| 条件 | 話者 | F0 の平均 |
+|---|---|---|
+| A / B / C | v1.4.1 / pressure / chest-keep-2 | 学習モデルのまま(218 Hz) |
+| D / E / F | 同上 | 291 Hz(+5 st) |
+| G | chest-keep(破綻の確認用) | 291 Hz |
+
+開き方(main の checkout で．このブランチのライブラリを使う．main のライブラリには新モデルがない)：
+
+```bash
+cmake --build .claude/worktrees/tbcm-control/build-mac/gui -j8 --target VocalTractLabApi
+VTL_LIB=$PWD/.claude/worktrees/tbcm-control/build-mac/gui/libVocalTractLabApi.dylib app/start.sh --compare .claude/worktrees/tbcm-control/experiments/tbcm-control/high-level.compare.json
+```
+
+- 1 行目はこのブランチのライブラリを作る(作ってあれば不要)．
+- 「生成の設定」に声門の制御が残っていると二重にかかる．gui-core がそれを外したあとで聴くこと．
 
 ## 限界
 
