@@ -62,6 +62,7 @@ def main(f0, recs, ta=None):
         feats = dict(zip(keys, ex.map(feat, [OUT / f"{k}.wav" for k in keys])))
     ok = [k for k in keys if feats[k] and k in rows]
     d = {m: np.array([rows[k][m] for k in ok]) for m in S.MEASURES}
+    d["ta"] = np.array([float(k.split("_")[-1]) for k in ok])
     lab = S.label(d)
     ch = S.chestness(d)
     F = np.array([[feats[k][m] for m in KEYS] for k in ok])

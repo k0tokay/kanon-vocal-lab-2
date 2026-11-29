@@ -89,13 +89,15 @@ def load():
 
 # Labels. Thresholds are first guesses, to be tuned by listening (space.compare.json).
 # Order: off, then breathy (a large leak makes the period measures noisy), then break, then
-# chest vs. falsetto by chestness() >= .5 (the mean margin of cqf and H1-H2). The contact share (cq)
+# chest vs. falsetto by chestness() >= .5 (flow H1-H2 and a TA term). The contact share (cq)
 # is kept but not used: it stays high while the glottis leaks.
 TH = dict(voiced_off=0.5, ac_off=10.0,                    # no vibration (level is kept, not used)
           dc_breathy=60.0, hnr_breathy=8.0, dc_noisy=20.0,  # breathy: leak, or noise with some leak,
           leak_breathy=0.28, hnr_leaky=20.0,                # or a leak share dc/(dc+ac) with some noise
           alt_break=10.0, shr_break=-15.0, err_break=0.7,   # voice break (doubling, F0 lost)
-          cqf_chest=0.28, h1h2_chest=12.0)                  # chest vs falsetto
+          cqf_chest=0.28,                                   # kept for listen tables; not in chestness
+          h1h2_mid=11.5, h1h2_scale=1.25,                   # chest vs falsetto (chestness)
+          ta_free=0.455, ta_scale=0.1)                      # TA above .455 counts toward falsetto
 LABELS = ["off", "break", "breathy", "falsetto", "chest"]
 
 
@@ -124,16 +126,18 @@ def label(d, th=TH):
     return lab
 
 
-CHEST_SCALE = dict(cqf=0.05, h1h2=3.0)      # one unit of margin: cqf 0.05, H1-H2 3 dB
-
-
 def chestness(d, th=TH):
-    """Graded register, 0 (falsetto) .. 1 (chest), 0.5 on the boundary: a sigmoid of the mean of the
-    two margins (cqf above its threshold, H1-H2 below its own), each in units of CHEST_SCALE.
-    The mean, not the smaller one: a short closure can be made up by a low H1-H2 (a loud, pressed
-    voice with a slightly leaky closure is chest, as heard in recordings; 2026-11-29)."""
-    m = 0.5 * ((d["cqf"] - th["cqf_chest"]) / CHEST_SCALE["cqf"] +
-               (th["h1h2_chest"] - d["h1h2"]) / CHEST_SCALE["h1h2"])
+    """Graded register, 0 (falsetto) .. 1 (chest): a sigmoid of
+        (h1h2_mid - H1-H2) / h1h2_scale  -  max(0, TA - ta_free) / ta_scale.
+    H1-H2 of the flow derivative is the measure that inverse filtering recovers from recordings
+    (iaif_check.py); the user's chest /a/ at 274 Hz lies at 4-6 dB, the higher normal and falsetto
+    at 11-15 dB. With mid 11.5 dB and scale 1.25 dB: 9 dB -> .88, 14 dB -> .12.
+    The TA term is the user's sense (2026-11-30): imitating a high-TA point (M, TA .75) recruits the
+    muscles of their falsetto. Set ta_scale to inf to drop it. The closed quotient is not used (it
+    cannot be checked on recordings); the leak is judged by the breathy test."""
+    m = (th["h1h2_mid"] - d["h1h2"]) / th["h1h2_scale"]
+    if "ta" in d and np.isfinite(th["ta_scale"]):
+        m = m - np.maximum(0.0, d["ta"] - th["ta_free"]) / th["ta_scale"]
     return 1 / (1 + np.exp(-m))
 
 

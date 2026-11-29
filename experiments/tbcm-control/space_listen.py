@@ -28,8 +28,8 @@ SENTENCES = [("read", "あーーーーー"), ("read", "いーーーーー"), ("r
 BORDERS = {"off": [("ac", "ac_off", -1), ("voiced", "voiced_off", -1)],
            "break": [("alt", "alt_break", 1), ("shr", "shr_break", 1)],
            "breathy": [("dcmin", "dc_breathy", 1), ("hnr", "hnr_breathy", -1)],
-           "falsetto": [("chestness", "chestness", -1), ("cqf", "cqf_chest", -1)],
-           "chest": [("chestness", "chestness", 1), ("cqf", "cqf_chest", -1)]}
+           "falsetto": [("chestness", "chestness", -1), ("h1h2", "h1h2_mid", 1)],
+           "chest": [("chestness", "chestness", 1), ("h1h2", "h1h2_mid", -1)]}
 TH = dict(S.TH, chestness=0.5)
 # (pressure Pa, LCA, IA, PCA, TA): chest at every F0 step, all vowels (space_paths.py)
 PATHS = {"P1": (1100, .65, .684, 0, .455), "P2": (700, .55, .8, 0, .35),

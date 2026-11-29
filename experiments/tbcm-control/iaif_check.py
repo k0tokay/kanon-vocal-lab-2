@@ -41,6 +41,7 @@ def main(folder, recs):
         e = dict(zip(keys, ex.map(est, [folder / f"{k}.wav" for k in keys], [iaif.ORDER] * len(keys))))
     keys = [k for k in keys if e[k]]
     d = {m: np.array([rows[k][m] for k in keys]) for m in S.MEASURES}
+    d["ta"] = np.array([float(k.split("_")[-1]) for k in keys])
     lab = S.label(d)
     ch = S.chestness(d)
     voiced = np.isin(lab, ["chest", "falsetto", "breathy"])
