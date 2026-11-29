@@ -12,8 +12,12 @@ VocalTractLab 2.4, extended to build the voice of Fulkhisa Kanon (降久嘉音) 
 
 ## How work is run
 
-- The session in the main checkout coordinates. Each task of its own runs in its own session and worktree, branched from `main`.
-- A task session commits and pushes its own branch only. It never merges into `main` and never deletes branches. The coordinating session reviews, merges, and then removes the worktree and branch after moving untracked files that matter into `local/`.
+- Sessions are directed half by the user, half by the session in the main checkout (the GUI, and tasks the user hands to it). Each task of its own runs in its own session and worktree, branched from `main`. Codex takes part too; its rules are in `AGENTS.md`.
+- A session commits and pushes its own branch. Merging into `main`, deleting branches and removing worktrees are done by whoever directs that session (the user, or the main-checkout session after the user approves the result), after moving untracked files that matter into `local/`.
+- Sessions running at the same time never write the same files: each task says which directories it writes. Port code from another branch by copying it, not by merging that branch.
+- Design before building: fix the general units first (for the GUI: the editor, the operation, the data address) in a design note (GUI: `local/2026-11-29/GUI設計方針.md`), then build in one go or in a form that is easy to edit. Survey facts when they are unknown; do not make proposal mocks for each step unless the user asks.
+- Write notes and reports with structure and brevity, for a reader with little working memory: short sections, one point per line, tables, terms defined once.
+- A worktree session that cannot write the main checkout's `local/` keeps its notes in its worktree's `local/` and says so.
 - Commit and push at checkpoints without asking. Ask before a force push or history rewrite.
 - Never commit or overwrite the user's hand-made files (`*-manual-edit*.speaker`, `*intuition*`, recording-derived files). Recordings and the JVS corpus stay out of git.
 
