@@ -238,6 +238,20 @@ class AudioFiles(unittest.TestCase):
         self.assertGreater(np.sum(F.f0(b) > 0), 100)
 
 
+class Jvs(unittest.TestCase):
+    """Reading only (the corpus and its numbers stay out of git)."""
+
+    def test_utterance(self):
+        from app_core.estimate import sources as S
+        if not (S.jvs_npz() / "meta.json").exists():
+            self.skipTest(f"no JVS at {S.jvs_npz()}")
+        src = SOURCES.get(Project(), {"kind": "jvs", "speaker": "jvs002", "set": "parallel100",
+                                      "file": "VOICEACTRESS100_001"})
+        self.assertEqual((src.kind, src.recording, src.sr), ("jvs", False, 16000))
+        self.assertGreater(src.duration, 1.0)
+        self.assertIn("parallel100/VOICEACTRESS100_001", S.jvs_utterances("jvs002"))
+
+
 @needs_vtl
 class Server(unittest.TestCase):
     def test_job(self):

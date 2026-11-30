@@ -108,19 +108,19 @@ def jvs_npz() -> Path:
             / "experiments/anatomy-inversion/data/jvs-v1")
 
 
-_jvs: dict = {}
+_JVS: dict = {}
 
 
 def jvs_index(speaker: str) -> tuple[Any, list[str], np.ndarray, int]:
     """(npz, utterance names "set/file", offsets, rate) of a JVS speaker."""
     d = jvs_npz()
-    if speaker not in _jvs:
+    if speaker not in _JVS:
         meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
         k = meta["speaker_names"].index(speaker)
         z = np.load(d / f"spk{k:03d}.npz")
         offs = np.concatenate([[0], np.cumsum(z["audio_len"])])
-        _jvs[speaker] = (z, [str(t) for t in z["text"]], offs, int(meta.get("audio_rate", 16000)))
-    return _jvs[speaker]
+        _JVS[speaker] = (z, [str(t) for t in z["text"]], offs, int(meta.get("audio_rate", 16000)))
+    return _JVS[speaker]
 
 
 def jvs_utterances(speaker: str) -> list[str]:
