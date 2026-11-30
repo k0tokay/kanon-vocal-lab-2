@@ -38,6 +38,7 @@ LOG = {"f0", "p"}
 MIN_W = dict(f0=1 / 64, p=1 / 32, lca=1 / 32, ia=1 / 32, pca=1 / 32, ta=1 / 32)
 # Non-linearity tolerances (centre minus the mean of the face centres).
 TOL = dict(c=.08, level=1.0, hnr=2.0, err=.25)
+TOL_ROUGH = dict(level=1.5, hnr=4.0)       # boxes with no chest or falsetto point
 HNR_CAP = 35.0
 START = 2          # the root is first cut into START parts per axis (2 -> 64 boxes per vowel)
 
@@ -125,8 +126,8 @@ def box_points(lo, hi):
     return np.array(pts)
 
 
-# Label pairs that matter less: refined with this weight (the breathy and off regions are wide, and
-# their inner boundaries are not what the high-level coordinates are built on).
+# Boxes with only breathy and off points matter less: their priority is weighted down (the regions are
+# wide, and their inner boundaries are not what the high-level coordinates are built on).
 LOW_PAIRS = {"breathy", "off"}
 LOW_WEIGHT = .3
 E_CAP = 10.0       # a label change counts as this error
@@ -135,7 +136,7 @@ BATCH = 1500       # boxes split per round (best first)
 
 def judge(store, v, lo, hi):
     """(axis to split or None, priority, kind): kind is leaf, off or missing.
-    Priority = min(error, E_CAP) x the box's mean width (x LOW_WEIGHT for breathy/off boundaries)."""
+    Priority = min(error, E_CAP) x the box's mean width (x LOW_WEIGHT for breathy/off boxes)."""
     pts = box_points(lo, hi)
     d, lab, ch = store.values(v, pts)
     if np.any(lab == "missing"):
@@ -143,22 +144,30 @@ def judge(store, v, lo, hi):
     if np.all(lab == "off"):
         return None, 0.0, "off"
     f = dict(c=ch, level=d["level"], hnr=np.minimum(d["hnr"], HNR_CAP), err=d["err"])
+    # Inside the breathy and break regions the oscillation is irregular: F0 error, chestness and HNR
+    # are rough at any scale (LCA +.001 moves HNR by 2 dB), so there only the level and a coarse HNR count.
+    rough = not ({"chest", "falsetto"} & set(lab))
+    tol = TOL_ROUGH if rough else TOL
     err = np.zeros(len(AX))
     for j in range(len(AX)):
         i0, i1 = 1 + 2 * j, 2 + 2 * j
         s = {lab[0], lab[i0], lab[i1]}
         if len(s) > 1:
-            err[j] = E_CAP * (LOW_WEIGHT if s <= LOW_PAIRS else 1.0)
+            err[j] = E_CAP
             continue
         if lab[0] == "off":
             continue
-        err[j] = min(E_CAP, max(abs(f[n][0] - (f[n][i0] + f[n][i1]) / 2) / TOL[n] for n in TOL))
-    wide = np.array([(hi[j] - lo[j]) > MIN_W[a] * 1.0001 for j, a in enumerate(AX)])
-    e = np.where(wide, err, -1.0)
-    j = int(np.argmax(e))
-    if e[j] <= 1.0:
+        err[j] = min(E_CAP, max(abs(f[n][0] - (f[n][i0] + f[n][i1]) / 2) / tol[n] for n in tol))
+    w = hi - lo
+    wide = np.array([w[j] > MIN_W[a] * 1.0001 for j, a in enumerate(AX)])
+    if not np.any(wide & (err > 1.0)):
         return None, 0.0, "leaf"
-    return j, float(e[j] * np.exp(np.mean(np.log(hi - lo)))), "leaf"
+    # The axis to split: the largest error x width (ties go to the widest axis), so a box at a
+    # boundary is cut across all the axes that cross it, not along the first one.
+    score = np.where(wide & (err > 1.0), err * w, -1.0)
+    j = int(np.argmax(score + 1e-9 * w))
+    weight = LOW_WEIGHT if set(lab) <= LOW_PAIRS else 1.0
+    return j, float(weight * err[j] * np.exp(np.mean(np.log(w)))), "leaf"
 
 
 def start_boxes():
