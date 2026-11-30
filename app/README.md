@@ -110,10 +110,39 @@ API は話者をファイルからしか読めず，同時に1人しか持てな
 - `sustained`：持続母音(`vtlSynthesisAddTract`，2 ms ごと)．声門は選ばれている声門モデルの `modal` 形状(F0・肺圧は話者の値．無ければ既定値)．肺圧を最初と最後の 30 ms で上げ下げし，出力にも同じ長さのフェードを掛ける．1 秒の合成に約 1.7 秒かかる．
 - `glottis_wave`：声門の信号．API で声門の信号を出すのは `vtlGesturalScoreToAudio` の misc ファイルだけなので，持続母音(声道の形状と声門の形状を名前で指し，F0 と肺圧は声門の形状の値)の発話動作を一時ファイルに書いて合成し，1サンプルごとの声門流と下・上の声門面積を読む．声門面積は下と上の狭い方(TBCM は後部の隙間を足す)．最後の数周期(終わりの 5 ms 前まで)と出力音，目標の F0 と声門流から測った F0 を返す．話者を毎回まるごと読み直す(編集した形状もそのまま効く)．0.3 秒で約 0.8 秒．
 - `score_audio`：発話動作の合成(`vtlGesturalScoreToAudio`)．
+- `score_audio_flow`：同じ合成と，1サンプルごとの声門流(misc ファイルから)．モデルの声の正解に使う．
 - `score_tract_params`：発話動作の各時刻の声道(と声門)のパラメタ．C++ に足した API 関数 `vtlGesturalScoreToTractParams(ges, frameRate, tractParams, glottisParams, maxFrames, numFrames)` で，合成と同じ `GesturalScore::getParams` を `frameRate` ごとに呼ぶ(既定 200 Hz)．再生位置の声道・面積関数はこの列を時刻で補間して `tube` と `contours` に渡す．**この関数を使うので，main の checkout でも `build-mac/gui` のライブラリを作り直す必要がある．**
 - `anatomy_params`・`anatomy_for`：VTL の GUI の解剖パラメタ13項目と，その値から VTL が作る解剖(`<anatomy>` の XML)．C++ に足した API 関数 `vtlGetAnatomyParams(speaker, names, values, min, max)`・`vtlAnatomyXmlForParams(speaker, values, xml, size)`(`AnatomyParams::getFrom`・`setFor`)．API が読み込んでいる話者とは別の，ライブラリ内の声道で計算する(`setFor` のあとに `VocalTract` を消すと VTL が落ちるので，その声道は消さない)．**この関数も `build-mac/gui` のライブラリを作り直す必要がある．**
 - `anatomy_for_age`・`adapt_shape`：年齢(月)と性別から13項目(`AnatomyParams::calcFromAge`)，VTL の基準話者の形状を13項目の解剖へ移す(`adaptArticulation`)．C++ に足した `vtlAnatomyParamsForAge(ageMonths, isMale, values)`・`vtlAdaptArticulation(anatomyValues, oldParams, newParams)`．**ライブラリを作り直す必要がある．**
 - `contours`：正中断面の輪郭．既存の `vtlExportTractSvg` が書く SVG の折れ線 14 本を読み，cm(VTL の座標，唇が +x，上が +y)に戻す．名前は `CONTOUR_NAMES`．1回約 12 ms．backend に手は入れていない．速さが足りなければ，同じ折れ線を配列で返す API 関数を足せばよい．
+
+### 推定(`app_core/estimate/`)
+
+音から値を逆に推定する共通の段．画面は T2 で作る．
+
+```
+素材 → 特徴(キャッシュ) → 推定器 → 案 → 確かめ → 当てはめ(1 歩)
+```
+
+| 段 | ファイル | 中身 |
+|---|---|---|
+| 素材 | `sources.py` | 音声ファイル(WAV．m4a などは ffmpeg)，JVS の発話(`JVS_NPZ`．`JVS_ROOT` に本体があれば音素ラベルも)，モデルの声(話者が文を話す．区切り・F0・声門流を正解として持つ)．読むだけで複製しない |
+| 特徴 | `features.py` | F0(Harvest)，相対レベル，ケプストラム，逆フィルタの流量(`iaif.py`)，目標の文の区切り．素材と設定ごとにキャッシュ．履歴に入らない |
+| 推定器 | `estimators.py` | 登録表 `ESTIMATORS`．読む特徴，書く番地と値の種類(static / series / labels)，走らせ方(immediate / background)を宣言 |
+| 案 | `__init__.py` | 行 = 番地，今の値，推定値，不確かさ．時系列は1行．`PROPOSALS` に置く(履歴に入らない) |
+| 確かめ | `check` | 案で目標を話し直し(写しで．何も変えない)，素材と DTW で並べて F0 の RMSE [st] と log-mel 距離 [dB]．前と後．モデルの声なら正解との誤差も |
+| 当てはめ | `apply` | 選んだ行を `Project.call` で 1 歩に．ユーザーの録音からの値を受けた文書は録音由来になり(`Project.derived`)，既存のファイルへは保存しない(`SaveRefused("derived")`．名前を付けて保存) |
+
+推定器(T1)：
+
+| id | 読む | 書く |
+|---|---|---|
+| `prosody` | F0，区切り | 文の `settings.mean`，`lengths`，`pitch`(`talk.set_input` 1 回) |
+| `register` | F0，流量(＋区切り) | なし(地声・裏声のラベル．c = sigmoid((11.5 dB − 流量 H1−H2)/1.25 dB)，母音ごとに中央値) |
+| `glottis_l2` | F0，流量 | 話者の声門(c, b, L)．高レベル座標ができるまで無効 |
+
+- 区切り：目標の文を(長さ・ピッチの編集なしで)話者に話させ，素材とケプストラムの DTW で揃える．コーパスのラベルはまだ揃えに使わない．
+- `iaif.py` は `experiments/tbcm-control/iaif.py`(e6b5597)の写しに，発話に沿って短い窓で回す `flow_track` を足したもの．
 
 ## 画面(web/)
 

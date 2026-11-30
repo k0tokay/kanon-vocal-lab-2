@@ -52,7 +52,9 @@ VERSIONED = re.compile(r"-v\d+-\d+-\d+\.speaker$")
 
 
 class SaveRefused(Exception):
-    """A save the server will not do. `reason`: "protected" | "versioned" | "exists"."""
+    """A save the server will not do. `reason`: "protected" | "versioned" | "exists" |
+    "derived" (a document that received values from a recording: never written
+    over an existing file; save it under a new name)."""
 
     def __init__(self, reason: str, path: Path):
         super().__init__(f"{reason}: {path}")
@@ -89,6 +91,9 @@ class Project:
         # Per speaker: address -> value at the last save (or open), for every
         # address changed since. An address is "edited" while its value differs.
         self._saved: dict[str, dict[tuple, Any]] = {}
+        # Documents that received values estimated from the user's own recordings
+        # (doc id -> what from). Not undone with the values: once derived, derived.
+        self.derived: dict[str, str] = {}
 
     # -- documents ----------------------------------------------------------
 
@@ -341,6 +346,8 @@ class Project:
         sp = self.doc(speaker_id)
         target = self.resolve_path(speaker_id, path)
         why = save_refusal(target, sp.path, overwrite)
+        if why is None and speaker_id in self.derived and target.exists():
+            why = "derived"
         if why:
             raise SaveRefused(why, target)
         self._commit_open()
@@ -350,6 +357,8 @@ class Project:
         if mp.exists():
             meta = json.loads(mp.read_text(encoding="utf-8"))
         meta.setdefault("app", APP_ID)
+        if speaker_id in self.derived:
+            meta["recording_derived"] = self.derived[speaker_id]
         if isinstance(sp, Speaker):
             meta["status"] = sp.status_json()  # the marks as they are now (not a log)
         meta.setdefault("saves", []).append({
@@ -374,6 +383,14 @@ class Project:
         if score_id not in self.scores:
             raise KeyError(f"no score {score_id!r}")
         return self.save_speaker(score_id, path, overwrite=overwrite)
+
+    def mark_derived(self, doc_id: str, what: str) -> None:
+        """`doc_id` received values estimated from the user's own recording (`what`):
+        from now on it is saved only to a new file."""
+        self.doc(doc_id)
+        if doc_id not in self.derived:
+            self.derived[doc_id] = what
+            self._emit({"type": "derived", "doc": doc_id, "from": what})
 
     def resolve_path(self, speaker_id: str, path: str | Path | None) -> Path:
         """The file a save writes: relative paths are taken from the speaker's
@@ -579,6 +596,7 @@ class Project:
             "compares": {cid: c.to_json() | {
                 "modified": self.is_modified(cid),
             } for cid, c in self.compares.items()},
+            "derived": dict(self.derived),
             "history": self.history.state(),
             "operations": {n: {"label": o.label, "doc": o.doc} for n, o in OPERATORS.items()},
         }

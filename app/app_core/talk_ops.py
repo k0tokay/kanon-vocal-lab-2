@@ -10,6 +10,7 @@ the sentences (`("order",)`); the intermediate and the score are made from it
 - `talk.set_boundary` (the boundary between two phonemes: their lengths);
 - `talk.set_pitch` (semitones at a mora, 0 removes the edit);
 - `talk.set_setting`, `.set_speaker`;
+- `talk.set_input` (lengths, pitch and settings at once: an estimate applied);
 - `talk.reset` (one kind of edit, or all), `.drop_override`.
 """
 
@@ -207,12 +208,8 @@ def set_pitch(ctx: Context, talk: str, sentence: str, mora: int, value: float) -
     return v
 
 
-@operator("talk.set_setting", "Set generation setting")
-def set_setting(ctx: Context, talk: str, sentence: str, key: str, value) -> object:
-    """One generation setting (see `speak.SETTINGS`). A new speech rate scales the
-    length edits with it."""
-    s = _sentence(ctx, talk, sentence)
-    st = dict(speak.settings_of(s))
+def _setting(key: str, value) -> object:
+    """A generation setting checked (and clamped) as it is stored."""
     if key not in speak.SETTINGS:
         raise KeyError(f"no setting {key!r}")
     if key == "f0":
@@ -231,6 +228,16 @@ def set_setting(ctx: Context, talk: str, sentence: str, key: str, value) -> obje
     else:
         lo, hi = speak.SETTING_RANGES[key]
         value = round(_clamp(value, lo, hi), 4)
+    return value
+
+
+@operator("talk.set_setting", "Set generation setting")
+def set_setting(ctx: Context, talk: str, sentence: str, key: str, value) -> object:
+    """One generation setting (see `speak.SETTINGS`). A new speech rate scales the
+    length edits with it."""
+    s = _sentence(ctx, talk, sentence)
+    st = dict(speak.settings_of(s))
+    value = _setting(key, value)
     if key == "rate" and s.get("lengths"):
         f = float(st["rate"]) / float(value)
         s["lengths"] = {k: round(v * f, 6) for k, v in s["lengths"].items()}
@@ -238,6 +245,40 @@ def set_setting(ctx: Context, talk: str, sentence: str, key: str, value) -> obje
     s["settings"] = st
     _put(ctx, talk, s)
     return value
+
+
+@operator("talk.set_input", "Set sentence input")
+def set_input(ctx: Context, talk: str, sentence: str, lengths: dict | None = None,
+              pitch: dict | None = None, settings: dict | None = None) -> None:
+    """Several kinds of input at once (an estimate applied): `lengths` and `pitch`
+    replace the sentence's length and pitch edits (keys as they store them:
+    "segment:name" and "mora:kana"), `settings` sets some generation settings
+    (a speech rate here does not scale the lengths)."""
+    s = _sentence(ctx, talk, sentence)
+    if lengths is not None:
+        out = {}
+        for k, v in lengths.items():
+            i, sep, name = str(k).partition(":")  # a pause has no name: "0:"
+            if not i.isdigit() or not sep or not math.isfinite(float(v)):
+                raise ValueError(f"not a length {k!r}: {v!r}")
+            out[f"{int(i)}:{name}"] = round(max(float(v), speak.MIN_SEGMENT), 6)
+        s["lengths"] = out
+    if pitch is not None:
+        out = {}
+        for k, v in pitch.items():
+            i, _, key = str(k).partition(":")
+            if not i.isdigit() or not key or not math.isfinite(float(v)):
+                raise ValueError(f"not a pitch {k!r}: {v!r}")
+            v = round(_clamp(v, -24.0, 24.0), 3)
+            if v != 0.0:
+                out[f"{int(i)}:{key}"] = v
+        s["pitch"] = out
+    if settings:
+        st = dict(speak.settings_of(s))
+        for k, v in settings.items():
+            st[k] = _setting(k, v)
+        s["settings"] = st
+    _put(ctx, talk, s)
 
 
 @operator("talk.set_speaker", "Set sentence speaker")

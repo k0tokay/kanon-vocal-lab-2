@@ -33,6 +33,16 @@ HTTP
     POST /api/compare_sound {compare, condition, sentence} -> as score_sound (an audio-file
                                            condition: its file), without the
                         spectrogram (each condition and sentence is a slot of its own)
+    POST /api/estimators                   the estimators (registry), and the features there are
+    POST /api/estimate_source {source}     a source's info and its sound (key for /api/score_wav)
+    POST /api/estimate_features {source, names?, target?}  f0, level, flow (H1-H2), segments
+    POST /api/estimate_run {estimator, source, target?, options?}
+                        -> {proposal} (immediate) or {job} (background; an "estimate_job" event
+                           tells when it is done, then /api/estimate_job gives the proposal)
+    POST /api/estimate_check {proposal, rows?} -> {job}: before / after / truth, and the sound
+    POST /api/estimate_apply {proposal, rows?} -> the chosen rows written, one undo step
+    POST /api/estimate_job {job}           -> {status: running | done | error, result | error}
+    POST /api/jvs {speaker?}               JVS speakers, or a speaker's utterances
     POST /api/sustained {speaker, shape | params, glottis_shape?, duration?}  -> audio/wav (a held vowel)
     POST /api/glottis_wave {speaker, tract_shape, glottis_shape, duration?}
                         -> a few periods of glottal area, glottal flow and output, and f0
@@ -167,6 +177,8 @@ def handle(project: Project, msg: dict):
         return SCORE.tract(project, msg)
     if kind == "score_curves":
         return SCORE.curves(project, msg)
+    if kind.startswith("estimate") or kind in ("estimators", "jvs"):
+        return estimate_request(project, kind, msg)
     if kind == "project":
         return project.to_json()
     raise KeyError(f"unknown request kind {kind!r}")
@@ -416,6 +428,67 @@ class ScoreWork:
         return out | {"params": params.tolist(), "time": x / TRACT_RATE}
 
 
+def _f(a) -> list:
+    return [None if not np.isfinite(v) else round(float(v), 4) for v in np.asarray(a, float)]
+
+
+def estimate_request(project: Project, kind: str, msg: dict):
+    from . import estimate as est
+    from .estimate import features as F
+    from .estimate import sources as S
+    if kind == "estimators":
+        return {"estimators": est.listing(), "features": list(F.NAMES), "step": F.STEP}
+    if kind == "jvs":
+        if msg.get("speaker"):
+            return {"utterances": S.jvs_utterances(msg["speaker"])}
+        meta = json.loads((S.jvs_npz() / "meta.json").read_text(encoding="utf-8"))
+        return {"speakers": meta["speaker_names"], "path": str(S.jvs_npz())}
+    if kind == "estimate_source":
+        src = S.SOURCES.get(project, msg["source"])
+        k = "estimate-source:" + src.key
+        if k not in SCORE.sounds:
+            g = SCORE_GAIN if src.kind == "model" else 1.0
+            SCORE._put(SCORE.sounds, k, (wav_bytes(src.x * g, src.sr), sound_view(src.x, src.sr) | {"key": k}))
+        return src.info() | {"sound": SCORE.sounds[k][1]}
+    if kind == "estimate_features":
+        src = S.SOURCES.get(project, msg["source"])
+        names = msg.get("names") or ["f0", "level", "flow"]
+        sentence, speaker = est._target(project, msg.get("target"))
+        m = F.measure(src, names, sentence, speaker)
+        out: dict = {"step": F.STEP}
+        for n, v in m.items():
+            if n == "flow":
+                out["flow"] = {"h1h2": _f(v["h1h2"]), "wave": sound_view(v["flow"], v["rate"])["envelope"]}
+            elif n == "mel":
+                out["mel"] = {"frames": len(v), "step": F.ALIGN_STEP}
+            elif n == "segments":
+                out["segments"] = v
+            else:
+                out[n] = _f(v)
+        return out
+    if kind == "estimate_run":
+        e = est.ESTIMATORS[msg["estimator"]]
+        call = lambda: est.run(project, msg["estimator"], msg["source"], msg.get("target"),  # noqa: E731
+                               msg.get("options"))
+        if e.mode == "immediate":
+            return {"proposal": call()}
+        return {"job": est.JOBS.start("run", call, lambda p: {"proposal": p})}
+    if kind == "estimate_check":
+        def post(r: dict) -> dict:
+            if "sound" in r:
+                x, sr = r.pop("sound")
+                k = "estimate-check:" + hashlib.sha256(x.tobytes()).hexdigest()
+                SCORE._put(SCORE.sounds, k, (wav_bytes(x * SCORE_GAIN, sr), sound_view(x, sr) | {"key": k}))
+                r["sound"] = SCORE.sounds[k][1]
+            return r
+        return {"job": est.JOBS.start("check", lambda: est.check(project, msg["proposal"], msg.get("rows")), post)}
+    if kind == "estimate_apply":
+        return est.apply(project, msg["proposal"], msg.get("rows"))
+    if kind == "estimate_job":
+        return est.JOBS.get(msg["job"])
+    raise KeyError(f"unknown request kind {kind!r}")
+
+
 SAMPLE_SENTENCE = "コーヒーを飲みながら、本を読むのが好きです。"
 TRACT_RATE = 200.0  # frames per second of the tract parameter sequence
 SCORE_GAIN = 2.0  # speech from a score peaks near 0.3; wav_bytes scales down what would clip
@@ -468,6 +541,13 @@ def make_app(project: Project) -> web.Application:
             q.put_nowait(event)
 
     project.subscribe(broadcast)
+
+    async def on_startup(app: web.Application) -> None:
+        from .estimate import JOBS
+        loop = asyncio.get_running_loop()
+        JOBS.notify = lambda ev: loop.call_soon_threadsafe(broadcast, ev)
+
+    app.on_startup.append(on_startup)
 
     def route(kind: str):
         async def h(request: web.Request) -> web.Response:
@@ -545,7 +625,9 @@ def make_app(project: Project) -> web.Application:
     app.router.add_get("/api/project", get_project)
     for kind in ("op", "drag_end", "undo", "redo", "save", "open_score", "compute", "glottis_wave",
                  "score_sound", "score_tract", "score_curves", "open_talk", "open_talk_score", "talk_view",
-                 "open_compare", "compare_view", "compare_sound", "export_wav"):
+                 "open_compare", "compare_view", "compare_sound", "export_wav", "estimators", "jvs",
+                 "estimate_source", "estimate_features", "estimate_run", "estimate_check", "estimate_apply",
+                 "estimate_job"):
         app.router.add_post(f"/api/{kind}", route(kind))
     app.router.add_post("/api/sustained", sustained)
 

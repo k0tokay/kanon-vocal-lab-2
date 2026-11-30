@@ -448,6 +448,27 @@ class Backend:
                 raise RuntimeError(f"vtlGesturalScoreToAudio failed ({r})")
             return audio[:n.value].copy(), sr
 
+    def score_audio_flow(self, speaker: Speaker, score_text: str,
+                         duration: float) -> tuple[np.ndarray, int, np.ndarray]:
+        """`score_audio`, and the glottal flow [cm^3/s] per sample (from the "misc" file,
+        as `glottis_wave`): (samples, sampling rate, flow), both of the same length."""
+        with self.lock:
+            self.use_all(speaker)
+            f = self._score_file(score_text)
+            misc = Path(self._tmp.name) / "score.misc.txt"
+            sr = self.sampling_rate
+            audio = _arr(int((duration + 1.0) * sr))
+            n = ct.c_int()
+            r = self.L.vtlGesturalScoreToAudio(str(f).encode(), b"", str(misc).encode(), _p(audio),
+                                               ct.byref(n), 0, 0)
+            if r != 0:
+                raise RuntimeError(f"vtlGesturalScoreToAudio failed ({r})")
+            with open(misc) as fh:
+                names = [h.split("[")[0] for h in fh.readline().split()]
+                flow = np.loadtxt(fh, usecols=[names.index("glottal_flow")], ndmin=1)
+        k = min(len(flow), n.value)
+        return audio[:k].copy(), sr, np.asarray(flow[:k], np.float64)
+
     def segments_to_score(self, speaker: Speaker, seg_text: str) -> str:
         """A segment sequence (`.seg` text) turned into a gestural score by VTL's rules
         (`vtlSegmentSequenceToGesturalScore`; `timing = ja` needs this repository's
