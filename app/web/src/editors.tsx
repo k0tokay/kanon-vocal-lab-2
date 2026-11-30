@@ -16,12 +16,15 @@ import {
   TimeLine, TimeLineInfo,
 } from "./components/Compare";
 import { AnatomyEditor, AnatomyInfo, EffectEditor, EffectInfo, KeepEditor, KeepInfo } from "./components/Anatomy";
+import {
+  CheckApply, CheckInfo, Detail, DetailInfo, Estimators, EstimatorsInfo, Rows, RowsInfo, Sources, SourcesInfo, Time, TimeInfo,
+} from "./components/Estimate";
 import { GShapeList, GShapeParams, ModelList, StaticParams, WaveView, useGlottisWave } from "./components/Glottis";
 
 export interface EditorKind {
   id: string;
   /** The standard workspace it belongs to ("ws.<group>" names it in the editor menu). */
-  group: "tract" | "glottis" | "articulation" | "gesture" | "speak" | "compare";
+  group: "tract" | "glottis" | "articulation" | "gesture" | "speak" | "estimate" | "compare";
   /** Smallest body size in px (the 32 px header comes on top). */
   min: { w: number; h: number };
   /** Text right of the editor name in the header (cut with … when narrow). */
@@ -243,6 +246,13 @@ export const EDITORS: EditorKind[] = [
     min: { w: 200, h: 96 },
     Body: Layers,
   },
+  // -- the estimate workspace -------------------------------------------------
+  { id: "estsources", group: "estimate", min: { w: 200, h: 96 }, Info: SourcesInfo, Body: Sources },
+  { id: "estimators", group: "estimate", min: { w: 200, h: 96 }, Info: EstimatorsInfo, Body: Estimators },
+  { id: "esttime", group: "estimate", min: { w: 320, h: 160 }, Info: TimeInfo, Body: Time },
+  { id: "estrows", group: "estimate", min: { w: 240, h: 96 }, Info: RowsInfo, Body: Rows },
+  { id: "estcheck", group: "estimate", min: { w: 240, h: 96 }, Info: CheckInfo, Body: CheckApply },
+  { id: "estdetail", group: "estimate", min: { w: 320, h: 120 }, Info: DetailInfo, Body: Detail },
   // -- the compare workspace ---------------------------------------------------
   { id: "cmpconds", group: "compare", min: { w: 240, h: 96 }, Info: CondListInfo, Body: CondList },
   { id: "cmpsents", group: "compare", min: { w: 200, h: 96 }, Info: SentListInfo, Body: SentList },

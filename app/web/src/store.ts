@@ -87,9 +87,12 @@ export interface Compare {
 export interface Project {
   speakers: Record<string, Speaker>; scores: Record<string, Score>; talks: Record<string, Talk>;
   compares: Record<string, Compare>; history: HistoryState;
+  /** documents that received values from the user's own recordings (id -> from what):
+   *  their files are not overwritten; they are saved under a new name */
+  derived?: Record<string, string>;
 }
 
-export type SaveResult = { ok: true; path: string } | { ok: false; reason: "protected" | "versioned" | "exists"; path: string };
+export type SaveResult = { ok: true; path: string } | { ok: false; reason: "protected" | "versioned" | "exists" | "derived"; path: string };
 
 interface Change { speaker: string; address: Address; value: unknown; edited: boolean; saved: unknown }
 
@@ -105,6 +108,8 @@ class Client {
   edited = new Map<string, unknown>();
   version = 0;
   errors = new Set<(message: string) => void>();
+  /** Listeners of the server's events other than changes (e.g. "estimate_job"). */
+  events = new Set<(event: any) => void>();
 
   private ws: WebSocket | null = null;
   private nextId = 1;
@@ -148,6 +153,8 @@ class Client {
       return;
     }
     if (msg.history && this.project) this.project.history = msg.history;
+    if (msg.type === "derived" && this.project) (this.project.derived ??= {})[msg.doc] = msg.from;
+    if (msg.type && msg.type !== "changed") this.events.forEach((f) => f(msg));
     // a drag goes on (in any window) while the history has an open step
     if (msg.history?.open && msg.type === "changed")
       for (const c of msg.changes as Change[]) this.dragDocs.add(c.speaker);

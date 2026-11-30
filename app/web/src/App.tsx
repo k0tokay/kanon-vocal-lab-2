@@ -14,8 +14,10 @@ import { OpenScoreDialog, useScore } from "./components/Score";
 import { playSentence, useTalk } from "./components/Speak";
 import { speakView } from "./speak";
 import { cmpPlayer, compareView, switchTo, togglePlay, useCompare } from "./compare";
+import { estimateView, useEstimate } from "./estimate";
+import { playSource } from "./components/Estimate";
 
-const READY = new Set(["tract", "glottis", "articulation", "gesture", "speak", "compare"]); // workspaces with editors so far
+const READY = new Set(["tract", "glottis", "articulation", "gesture", "speak", "estimate", "compare"]); // workspaces with editors so far
 
 // A detached area is this page with ?editor=<kind> (and the workspace).
 const query = new URLSearchParams(location.search);
@@ -215,8 +217,14 @@ function Commands({ t, onNote, workspace, bar = true }: {
   // in the compare workspace it is the compare, and ▶ plays the chosen condition
   const cs = useCompare();
   const cmp = workspace === "compare";
-  const doc = art ? score?.id ?? null : spk ? talk.tid : cmp ? cs.cid : w.speaker;
-  const docPath = art ? score?.score.path ?? null : spk ? talk.talk?.path ?? null : cmp ? cs.cmp?.path ?? null : sp?.path ?? null;
+  // in the estimate workspace it is the target sentence's talk (it receives the values), and ▶ plays the source
+  const es = useEstimate();
+  const est = workspace === "estimate";
+  const etalk = est && es.target ? c.project?.talks[es.target.talk] ?? null : null;
+  const doc = art ? score?.id ?? null : spk ? talk.tid : cmp ? cs.cid : est && etalk ? es.target!.talk : w.speaker;
+  const docPath = art ? score?.score.path ?? null : spk ? talk.talk?.path ?? null : cmp ? cs.cmp?.path ?? null
+    : est && etalk ? etalk.path : sp?.path ?? null;
+  const isTalk = spk || (est && !!etalk);
 
   const playScore = async () => {
     if (!score || !w.speaker) return;
@@ -231,6 +239,7 @@ function Commands({ t, onNote, workspace, bar = true }: {
       if (r) void r.then((ok) => { if (!ok) onNote(t("cmp.not_made"), true); });
       return;
     }
+    if (est) { playSource((m) => onNote(t("note.play_failed", { message: m }), true)); return; }
     if (p.status !== "idle") { player.stop(); return; }
     if (art) {
       playScore().catch((e: Error) => onNote(t("note.play_failed", { message: e.message }), true));
@@ -250,7 +259,7 @@ function Commands({ t, onNote, workspace, bar = true }: {
       .catch((e: Error) => onNote(t("note.play_failed", { message: e.message }), true));
   };
   const saveAs = () => {
-    if (doc) setDialog(suggestName(docPath, doc, art ? ".ges" : spk ? ".talk.json" : cmp ? ".compare.json" : ".speaker"));
+    if (doc) setDialog(suggestName(docPath, doc, art ? ".ges" : isTalk ? ".talk.json" : cmp ? ".compare.json" : ".speaker"));
   };
   const save = async () => {
     if (!doc) return;
@@ -348,13 +357,16 @@ function Commands({ t, onNote, workspace, bar = true }: {
     + (w.speaker ? " · " + t("status.speaker", { name: w.speaker }) : "")
     + (art && score ? " · " + t("status.score", { name: score.score.path?.split(/[\\/]/).pop() ?? score.id }) : "")
     + (spk && talk.tid ? " · " + t("status.talk", { name: (talk.talk?.path?.split(/[\\/]/).pop() ?? talk.tid) + (talk.talk?.modified ? " *" : "") }) : "")
+    + (doc && c.project?.derived?.[doc] ? " · " + t("status.derived") : "")
+    + (est && etalk ? " · " + t("status.talk", { name: (etalk.path?.split(/[\\/]/).pop() ?? es.target!.talk) + (etalk.modified ? " *" : "") }) : "")
     + (cmp && cs.cid ? " · " + t("status.compare", { name: (cs.cmp?.path?.split(/[\\/]/).pop() ?? cs.cid) + (cs.cmp?.modified ? " *" : "") }) : "");
-  const range = art ? articulation.shared.range : spk ? speakView.shared.range : cmp ? compareView.shared.range : null;
+  const range = art ? articulation.shared.range : spk ? speakView.shared.range : cmp ? compareView.shared.range
+    : est ? estimateView.shared.range : null;
   const playing = cmp ? cmpPlayer.playing !== null : p.status !== "idle";
   const position = cmp ? (cmpPlayer.playing ? cmpPlayer.position : compareView.shared.time) : p.position;
   return (
     <footer className="status">
-      <button className="tbtn icon" onClick={play} disabled={art ? !score || !w.speaker : spk ? !talk.sid : cmp ? !cs.cond : !w.shape} aria-pressed={playing}
+      <button className="tbtn icon" onClick={play} disabled={art ? !score || !w.speaker : spk ? !talk.sid : cmp ? !cs.cond : est ? es.info?.status !== "done" : !w.shape} aria-pressed={playing}
         title={playing ? t("stop") : t(range ? "play_range" : "play")} aria-label={playing ? t("stop") : t("play")}>{playing ? "■" : "▶"}</button>
       <span className="mono">{position.toFixed(3)} s</span>
       {cmp && cs.cond && <span className="mono clip">{cs.blind ? `X${cs.blind.order.indexOf(cs.cond.id) + 1}` : cs.cond.id}</span>}

@@ -8,7 +8,7 @@
  *  Names (2026-11-29): "tract" is the speaker's anatomy (new), "articulation" the tract
  *  shapes (was "tract"), "gesture" the gestural score (was "articulation"). */
 export const LAYERS: { id: "speaker" | "work"; workspaces: string[] }[] = [
-  { id: "speaker", workspaces: ["tract", "glottis", "articulation", "gesture", "speak", "sing"] },
+  { id: "speaker", workspaces: ["tract", "glottis", "articulation", "gesture", "speak", "sing", "estimate"] },
   { id: "work", workspaces: ["compare"] },
 ];
 export const WORKSPACES = LAYERS.flatMap((l) => l.workspaces);

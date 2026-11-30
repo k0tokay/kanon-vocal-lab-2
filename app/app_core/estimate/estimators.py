@@ -190,6 +190,8 @@ def register_run(r: Run) -> dict:
             "h1h2": [None if np.isnan(x) else round(float(x), 2) for x in h],
             "f1": [None if np.isnan(x) else round(float(x), 1) for x in fl["f1"]],
             "state": state.tolist(), "step": F.STEP,
+            # drawn on the timeline: a frame track, hollow where its state is "unreliable"
+            "tracks": [{"id": "c", "label": "c", "min": 0, "max": 1, "mid": 0.5, "state": "state"}],
             "mask": f"unreliable where 2 F0 > {iaif.MASK_RATIO} F1 (F1 from the frame's LPC)"}
     summary = {"voiced_frames": int(ok.sum() + bad.sum()), "reliable_frames": int(ok.sum()),
                "unreliable_frames": int(bad.sum()),
@@ -203,6 +205,8 @@ def register_run(r: Run) -> dict:
            "note": "c = sigmoid((11.5 dB - flow H1-H2) / 1.25 dB) per reliable voiced frame (not where "
                    "2 F0 > 0.8 F1); per vowel the median of those, unknown when there are none"}
     view["summary"] = summary
+    if "segments" in r.features:
+        view["segments"] = r.features["segments"]
     return {"rows": [row], "view": view}
 
 

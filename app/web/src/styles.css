@@ -525,3 +525,58 @@ svg.fill { position: absolute; inset: 0; display: block; width: 100%; height: 10
 .an-effect tr { cursor: pointer; }
 .an-effect td .clip { display: inline-block; max-width: 14em; vertical-align: bottom; }
 .shape-filter { display: flex; gap: var(--s1); padding: var(--s1) var(--s2); border-bottom: var(--rule-thin); }
+
+/* ---- the estimate workspace ---- */
+.est-list { overflow-y: auto; overflow-x: hidden; padding: var(--s2) 0; }
+.est-list > .est-table, .est-list > .est-note, .est-list > .est-ctl, .est-list > .est-kv { margin-left: var(--s2); margin-right: var(--s2); }
+.est-item { display: flex; flex-wrap: wrap; border-left: 2px solid transparent; }
+.est-item .pick { display: flex; align-items: baseline; gap: var(--s2); flex: 1 1 auto; min-width: 0; padding: 0 var(--s2);
+  line-height: 24px; text-align: left; }
+.est-item .pick:hover { background: var(--paper-2); }
+.est-item .r { margin-left: auto; flex: 0 0 auto; }
+.est-item.sel { background: var(--accent-paper); border-left-color: var(--accent); }
+.est-item.off .pick { color: var(--ink-3); }
+.est-item.est .est-note.sub { flex: 1 0 100%; margin: 0 0 var(--s1); padding: 0 var(--s2) 0 var(--s4); }
+.est-scroll { max-height: 192px; overflow-y: auto; }
+.est-note { font-size: var(--t-small); line-height: var(--lh-small); color: var(--ink-2); margin: var(--s1) 0 var(--s2); }
+.est-note.warn { color: var(--ink); font-weight: 600; }
+.est-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: var(--s1) 0; min-width: 0; }
+.est-ctl select { max-width: 100%; font-family: var(--font-mono); font-size: var(--t-small); }
+.est-add { display: grid; gap: var(--s1); padding: var(--s1) 0; }
+.est-add input.mono { border-bottom: var(--rule-thin); padding: 0 var(--s1); height: 24px; min-width: 0; }
+.est-add input.mono:focus { outline: none; border-bottom-color: var(--accent); background: var(--paper-2); }
+.est-tick { display: flex; align-items: center; gap: var(--s2); font-size: var(--t-small); }
+.est-target { margin-top: var(--s3); }
+.est-table { border-collapse: collapse; width: calc(100% - 2 * var(--s2)); table-layout: fixed;
+  font-family: var(--font-mono); font-size: var(--t-small); line-height: var(--lh-small); }
+.est-table th { text-align: right; font-weight: 400; color: var(--ink-2); border-bottom: var(--rule-thin); padding: 0 var(--s1); }
+.est-table td { text-align: right; padding: 0 var(--s1); border-bottom: var(--rule-dash); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.est-table th:first-child, .est-table td:first-child { text-align: left; }
+.est-table th:nth-child(2), .est-table td:nth-child(2) { text-align: left; }
+.est-table.rows thead th:first-child { width: 24px; }
+.est-table tbody tr { cursor: pointer; }
+.est-table tr.on td { background: var(--accent-paper); }
+.est-table tr.focus td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+.est-table td.e { color: var(--accent); }
+.est-table .addr { display: block; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; }
+.est-kv { display: grid; grid-template-columns: minmax(0, 1fr) 64px 64px; gap: 0 var(--s2); white-space: nowrap;
+  font-family: var(--font-mono); font-size: var(--t-small); line-height: var(--lh-small); }
+.est-kv > span { overflow: hidden; text-overflow: ellipsis; }
+.est-kv > span:nth-child(3n+2), .est-kv > span:nth-child(3n) { text-align: right; }
+.est-kv .h { color: var(--ink-2); border-bottom: var(--rule-thin); }
+.est-kv .e { color: var(--accent); }
+.est-time { grid-template-rows: minmax(0, 1fr); }
+.est-time .est-line, .est-detail .est-line { fill: none; stroke: var(--ink); stroke-width: 1.2; }
+.est-dot { fill: var(--ink); }
+.est-dot.e { fill: var(--accent); }
+.est-dot.in { fill: var(--accent); }
+.est-dot.hollow { fill: none; stroke: var(--ink-2); stroke-width: 1; }
+.est-median { stroke: var(--accent); stroke-width: 3; }
+.est-time text.est-unknown { fill: var(--accent); text-anchor: middle; font-weight: 600; }
+.est-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(256px, 1fr); gap: var(--s3);
+  padding: var(--s2) var(--s3); overflow: auto; align-content: start; }
+.est-detail .sh { font-size: var(--t-small); line-height: var(--lh-small); font-weight: 600; color: var(--ink-2); margin-top: var(--s1); }
+.est-plot { display: block; width: 100%; height: auto; }
+.est-plot text { font: 11px var(--font-mono); fill: var(--ink-3); }
+.est-plot .grid { stroke: var(--rule); stroke-width: 1; }
+.est-plot .grid.dash { stroke-dasharray: 2 3; }

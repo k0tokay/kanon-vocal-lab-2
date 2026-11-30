@@ -13,7 +13,8 @@ export function suggestName(path: string | null, doc: string, ext = ".speaker"):
 }
 
 export function refusalNote(t: T, r: SaveResult & { ok: false }) {
-  return t(r.reason === "versioned" ? "note.save_versioned" : "note.save_protected", { path: r.path });
+  return t(r.reason === "versioned" ? "note.save_versioned" : r.reason === "derived" ? "note.save_derived"
+    : "note.save_protected", { path: r.path });
 }
 
 /** "Save as": a path, and a second step to confirm overwriting a file that exists.

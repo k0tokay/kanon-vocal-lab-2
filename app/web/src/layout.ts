@@ -40,6 +40,12 @@ export function defaultLayout(workspace: string): Node {
       return split("row", [0.21, 0.57, 0.22], [
         leaf("talklist"), leaf("sentence"), split("column", [0.45, 0.55], [leaf("gensettings"), leaf("layers")]),
       ]);
+    case "estimate":
+      return split("row", [0.2, 0.52, 0.28], [
+        split("column", [0.58, 0.42], [leaf("estsources"), leaf("estimators")]),
+        split("column", [0.6, 0.4], [leaf("esttime"), leaf("estdetail")]),
+        split("column", [0.55, 0.45], [leaf("estrows"), leaf("estcheck")]),
+      ]);
     case "compare":
       return split("row", [0.22, 0.53, 0.25], [
         leaf("cmpconds"),

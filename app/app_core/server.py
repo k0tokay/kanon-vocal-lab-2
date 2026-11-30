@@ -41,6 +41,7 @@ HTTP
                            tells when it is done, then /api/estimate_job gives the proposal)
     POST /api/estimate_check {proposal, rows?} -> {job}: before / after / truth, and the sound
     POST /api/estimate_apply {proposal, rows?} -> the chosen rows written, one undo step
+    POST /api/estimate_flow {source, t0, t1} -> the flow of a stretch, its derivative's spectrum
     POST /api/estimate_job {job}           -> {status: running | done | error, result | error}
     POST /api/jvs {speaker?}               JVS speakers, or a speaker's utterances
     POST /api/sustained {speaker, shape | params, glottis_shape?, duration?}  -> audio/wav (a held vowel)
@@ -458,7 +459,9 @@ def estimate_request(project: Project, kind: str, msg: dict):
         out: dict = {"step": F.STEP}
         for n, v in m.items():
             if n == "flow":
-                out["flow"] = {"h1h2": _f(v["h1h2"]), "wave": sound_view(v["flow"], v["rate"])["envelope"]}
+                out["flow"] = {"h1h2": _f(v["h1h2"]), "f1": _f(v["f1"]),
+                               "unreliable": [bool(b) for b in v["unreliable"]],
+                               "wave": sound_view(v["flow"], v["rate"])["envelope"]}
             elif n == "mel":
                 out["mel"] = {"frames": len(v), "step": F.ALIGN_STEP}
             elif n == "segments":
@@ -482,11 +485,49 @@ def estimate_request(project: Project, kind: str, msg: dict):
                 r["sound"] = SCORE.sounds[k][1]
             return r
         return {"job": est.JOBS.start("check", lambda: est.check(project, msg["proposal"], msg.get("rows")), post)}
+    if kind == "estimate_flow":
+        return estimate_flow(S.SOURCES.get(project, msg["source"]), float(msg["t0"]), float(msg["t1"]))
     if kind == "estimate_apply":
         return est.apply(project, msg["proposal"], msg.get("rows"))
     if kind == "estimate_job":
         return est.JOBS.get(msg["job"])
     raise KeyError(f"unknown request kind {kind!r}")
+
+
+def estimate_flow(src, t0: float, t1: float, points: int = 600) -> dict:
+    """The inverse-filtered flow of a source in [t0, t1] (at most `points` samples, the
+    middle 3 periods when the selection is longer), the spectrum of its derivative
+    in dB up to 8 F0 with H1 and H2 marked, and the median F0 and F1 of the frames."""
+    from .estimate import features as F
+    fl, f0 = F.flow(src), F.f0(src)
+    i0, i1 = int(t0 / F.STEP), max(int(t0 / F.STEP) + 1, int(t1 / F.STEP))
+    f = f0[i0:i1]
+    f = f[f > 0]
+    out: dict = {"t0": t0, "t1": t1, "f0": float(np.median(f)) if f.size else None}
+    v = fl["f1"][i0:i1]
+    v = v[np.isfinite(v)]
+    out["f1"] = float(np.median(v)) if v.size else None
+    out["unreliable"] = int(np.sum(fl["unreliable"][i0:i1]))
+    rate, y = fl["rate"], fl["flow"]
+    a, b = int(t0 * rate), int(t1 * rate)
+    if out["f0"]:
+        mid, half = (a + b) // 2, int(1.5 * rate / out["f0"])
+        a, b = max(a, mid - half), min(b, mid + half)
+    seg = y[max(0, a):max(0, b)]
+    k = max(1, len(seg) // points)
+    out["flow"] = _f(seg[::k])
+    out["flow_step"] = k / rate
+    if out["f0"] and len(y[int(t0 * rate):int(t1 * rate)]) > 8:
+        d = np.diff(y[int(t0 * rate):int(t1 * rate)])
+        nfft = 1 << 15
+        sp = 20 * np.log10(np.abs(np.fft.rfft(d * np.hanning(len(d)), nfft)) + 1e-12)
+        fr = np.fft.rfftfreq(nfft, 1 / rate)
+        m = fr <= 8 * out["f0"]
+        q = max(1, int(m.sum() / 400))
+        out["spectrum"] = {"hz": _f(fr[m][::q]), "db": _f(sp[m][::q] - sp[m].max())}
+        from .estimate import iaif
+        out["h1h2"] = float(iaif.harmonic(10 ** (sp / 10), fr, out["f0"]) - iaif.harmonic(10 ** (sp / 10), fr, 2 * out["f0"]))
+    return out
 
 
 SAMPLE_SENTENCE = "コーヒーを飲みながら、本を読むのが好きです。"
@@ -605,7 +646,8 @@ def make_app(project: Project) -> web.Application:
                     msg = json.loads(m.data)
                     if msg.get("kind") in ("compute", "glottis_wave", "score_sound", "score_tract", "score_curves",
                                            "talk_view", "open_talk_score", "compare_view", "compare_sound", "export_wav",
-                                           "anatomy_keep", "anatomy_file"):
+                                           "anatomy_keep", "anatomy_file", "jvs", "estimate_source",
+                                           "estimate_features", "estimate_flow"):
                         # off the event loop: a synthesis may hold VTL for a second
                         tasks.add(t := asyncio.create_task(compute_reply(msg)))
                         t.add_done_callback(tasks.discard)
@@ -627,6 +669,7 @@ def make_app(project: Project) -> web.Application:
                  "score_sound", "score_tract", "score_curves", "open_talk", "open_talk_score", "talk_view",
                  "open_compare", "compare_view", "compare_sound", "export_wav", "estimators", "jvs",
                  "estimate_source", "estimate_features", "estimate_run", "estimate_check", "estimate_apply",
+                 "estimate_flow",
                  "estimate_job"):
         app.router.add_post(f"/api/{kind}", route(kind))
     app.router.add_post("/api/sustained", sustained)

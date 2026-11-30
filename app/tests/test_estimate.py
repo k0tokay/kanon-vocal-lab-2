@@ -310,6 +310,13 @@ class Server(unittest.TestCase):
         feats = handle(p, {"kind": "estimate_features", "source": src, "names": ["f0", "level", "flow"]})
         self.assertGreater(sum(v is not None and v > 0 for v in feats["f0"]), 100)
         self.assertEqual(len(feats["flow"]["h1h2"]), len(feats["f0"]))
+        self.assertEqual(len(feats["flow"]["unreliable"]), len(feats["f0"]))
+        self.assertEqual(len(feats["flow"]["f1"]), len(feats["f0"]))
+        fl = handle(p, {"kind": "estimate_flow", "source": src, "t0": 0.3, "t1": 0.6})
+        self.assertGreater(fl["f0"], 50)
+        self.assertGreater(len(fl["flow"]), 10)
+        self.assertLessEqual(len(fl["flow"]), 700)
+        self.assertEqual(len(fl["spectrum"]["hz"]), len(fl["spectrum"]["db"]))
         events = []
         est.JOBS.notify = events.append
         try:
