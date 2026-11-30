@@ -3,7 +3,8 @@
 | id          | reads                    | writes                                         | kind            |
 |-------------|--------------------------|------------------------------------------------|-----------------|
 | `prosody`   | f0, segments             | the sentence's settings.mean, lengths, pitch   | static, series  |
-| `register`  | f0, flow (+ segments)    | nothing (chest / falsetto labels, view only)   | labels          |
+| `register`  | f0, flow (+ segments)    | nothing (chest / falsetto labels, view only;   | labels          |
+|             |                          | frames with 2 F0 > 0.8 F1 masked: unreliable)  |                 |
 | `glottis_l2`| f0, flow                 | the speaker's glottis (c, b, L): disabled stub | static          |
 """
 
@@ -155,7 +156,7 @@ def chestness(h1h2: np.ndarray) -> np.ndarray:
     return 1 / (1 + np.exp(-(H1H2_MID - np.asarray(h1h2, float)) / H1H2_SCALE))
 
 
-def _per_vowel(c: np.ndarray, r: Run) -> list[dict]:
+def _per_vowel(c: np.ndarray, bad: np.ndarray, r: Run) -> list[dict]:
     seg = r.features["segments"]
     inter = speak.intermediate_cached(F.reference_sentence(r.sentence))
     moras = [u for u in inter.units if isinstance(u, speak.Mora)]
@@ -164,31 +165,43 @@ def _per_vowel(c: np.ndarray, r: Run) -> list[dict]:
         i = _index_at(inter.segments, t)
         a, b = seg["t0"][i], seg["t1"][i]
         v = _frames(c, a, b)
-        v = v[~np.isnan(v)]
-        if not v.size:
+        n_bad = int(_frames(bad, a, b).sum())
+        v = v[~np.isnan(v)]  # masked frames are nan in c
+        base = {"mora": k, "key": speak.mora_key(moras[k]), "t0": round(a, 4), "t1": round(b, 4),
+                "frames": int(v.size), "unreliable": n_bad}
+        if not v.size:  # nothing reliable (or unvoiced): unknown
+            if n_bad:
+                out.append(base | {"c": None, "label": "unknown", "spread": None})
             continue
         med = float(np.median(v))
-        out.append({"mora": k, "key": speak.mora_key(moras[k]), "t0": round(a, 4), "t1": round(b, 4),
-                    "c": round(med, 3), "label": "chest" if med >= 0.5 else "falsetto",
-                    "spread": round(float(np.subtract(*np.percentile(v, [75, 25]))) / 2, 3)})
+        out.append(base | {"c": round(med, 3), "label": "chest" if med >= 0.5 else "falsetto",
+                           "spread": round(float(np.subtract(*np.percentile(v, [75, 25]))) / 2, 3)})
     return out
 
 
 def register_run(r: Run) -> dict:
-    h = r.features["flow"]["h1h2"]
+    fl = r.features["flow"]
+    h, bad = fl["h1h2"], np.asarray(fl["unreliable"], bool)
     c = chestness(h)
+    c[bad] = np.nan  # the inverse filter fails there: no c (shown as unreliable, not falsetto)
     ok = ~np.isnan(c)
+    state = np.where(bad, "unreliable", np.where(ok, "ok", "unvoiced"))
     view = {"c": [None if np.isnan(x) else round(float(x), 3) for x in c],
-            "h1h2": [None if np.isnan(x) else round(float(x), 2) for x in h], "step": F.STEP}
-    summary = {"voiced_frames": int(ok.sum()),
+            "h1h2": [None if np.isnan(x) else round(float(x), 2) for x in h],
+            "f1": [None if np.isnan(x) else round(float(x), 1) for x in fl["f1"]],
+            "state": state.tolist(), "step": F.STEP,
+            "mask": f"unreliable where 2 F0 > {iaif.MASK_RATIO} F1 (F1 from the frame's LPC)"}
+    summary = {"voiced_frames": int(ok.sum() + bad.sum()), "reliable_frames": int(ok.sum()),
+               "unreliable_frames": int(bad.sum()),
                "chest_share": round(float(np.mean(c[ok] >= 0.5)), 3) if ok.any() else None,
                "median_c": round(float(np.median(c[ok])), 3) if ok.any() else None}
-    vowels = _per_vowel(c, r) if r.sentence is not None and "segments" in r.features else None
+    vowels = _per_vowel(c, bad, r) if r.sentence is not None and "segments" in r.features else None
     row = {"id": "register", "label": "Chest / falsetto", "doc": None, "address": None, "kind": "labels",
            "unit": "c", "current": None, "applicable": False,
            "estimate": vowels if vowels is not None else summary,
            "uncertainty": [v["spread"] for v in vowels] if vowels is not None else None,
-           "note": "c = sigmoid((11.5 dB - flow H1-H2) / 1.25 dB) per voiced frame; per vowel the median"}
+           "note": "c = sigmoid((11.5 dB - flow H1-H2) / 1.25 dB) per reliable voiced frame (not where "
+                   "2 F0 > 0.8 F1); per vowel the median of those, unknown when there are none"}
     view["summary"] = summary
     return {"rows": [row], "view": view}
 
@@ -207,6 +220,8 @@ def register_truth(p: dict, src, check: dict) -> dict:
     if isinstance(est, list):
         e = []
         for v in est:
+            if v["c"] is None:
+                continue
             w = _frames(ct, v["t0"], v["t1"])
             w = w[~np.isnan(w)]
             if w.size:

@@ -60,6 +60,23 @@ def harmonic(spec, fr, f):
 # along an utterance (new)
 
 WINDOW = 0.05  # s, at least 4 periods
+# The inverse filter fails where the 2nd harmonic nears F1 (measured on glides,
+# 2026-11-30): for /i/ and /u/ from about 190 Hz. Such frames are unreliable.
+MASK_RATIO = 0.8  # unreliable where 2 F0 > MASK_RATIO * F1
+
+
+def f1(x: np.ndarray, fs: int = FS, order: int | None = None) -> float:
+    """F1 [Hz] of a frame from the roots of its LPC (pre-emphasized, order 2 + fs/1000):
+    the lowest resonance above 150 Hz narrower than 600 Hz; nan if none."""
+    order = order or 2 + fs // 1000
+    y = lfilter([1.0, -0.97], [1.0], x)
+    a = lpc(y, order)
+    r = np.roots(a)
+    r = r[np.imag(r) > 0]
+    f = np.angle(r) * fs / (2 * np.pi)
+    bw = -np.log(np.abs(r)) * fs / np.pi
+    ok = (f > 150) & (bw < 600)
+    return float(np.min(f[ok])) if ok.any() else float("nan")
 
 
 def h1h2(flow: np.ndarray, f0: float, fs: int = FS) -> float:
@@ -74,9 +91,12 @@ def h1h2(flow: np.ndarray, f0: float, fs: int = FS) -> float:
 def flow_track(x: np.ndarray, sr: int, f0: np.ndarray, step: float, order: int = ORDER) -> dict:
     """IAIF in windows of max(WINDOW, 4 periods) around every voiced frame of `f0`
     (one value every `step` s, 0 unvoiced). Returns {"h1h2": dB per frame (nan
-    unvoiced), "flow": the flow at FS, overlap-added (arbitrary scale), "rate": FS}."""
+    unvoiced), "f1": Hz per frame (nan unvoiced), "unreliable": bool per frame
+    (2 F0 > MASK_RATIO F1: the inverse filter fails there), "flow": the flow at
+    FS, overlap-added (arbitrary scale), "rate": FS}."""
     y = resample_poly(np.asarray(x, np.float64), FS, sr) if sr != FS else np.asarray(x, np.float64)
     out = np.full(len(f0), np.nan)
+    formant = np.full(len(f0), np.nan)
     flow = np.zeros(len(y))
     weight = np.zeros(len(y))
     for i, f in enumerate(f0):
@@ -92,11 +112,15 @@ def flow_track(x: np.ndarray, sr: int, f0: np.ndarray, step: float, order: int =
             continue
         g = iaif(seg, p=order)
         out[i] = h1h2(g, float(f))
+        formant[i] = f1(seg)
         w = np.hanning(len(g))
         flow[a:b] += (g - g.mean()) * w
         weight[a:b] += w
     flow = np.where(weight > 1e-6, flow / np.maximum(weight, 1e-6), 0.0)
-    return {"h1h2": out, "flow": flow, "rate": FS}
+    f0a = np.asarray(f0, float)
+    with np.errstate(invalid="ignore"):
+        bad = ~np.isnan(out) & ~(2 * f0a <= MASK_RATIO * formant)  # no F1 found: unreliable too
+    return {"h1h2": out, "f1": formant, "unreliable": bad, "flow": flow, "rate": FS}
 
 
 def h1h2_of_flow(flow: np.ndarray, rate: int, f0: np.ndarray, step: float) -> np.ndarray:

@@ -164,8 +164,12 @@ class ModelVoice(unittest.TestCase):
         self.assertFalse(row["applicable"])
         self.assertTrue(row["estimate"])
         for v in row["estimate"]:
-            self.assertIn(v["label"], ("chest", "falsetto"))
-            self.assertEqual(v["label"] == "chest", v["c"] >= 0.5)
+            self.assertIn(v["label"], ("chest", "falsetto", "unknown"))
+            if v["label"] == "unknown":
+                self.assertIsNone(v["c"])
+                self.assertGreater(v["unreliable"], 0)
+            else:
+                self.assertEqual(v["label"] == "chest", v["c"] >= 0.5)
         with self.assertRaises(ValueError):
             est.apply(self.p, pr["id"])
         tr = est.check(self.p, pr["id"])["truth"]
@@ -191,6 +195,43 @@ class ModelVoice(unittest.TestCase):
 
 
 @needs_vtl
+@needs_vtl
+class Mask(unittest.TestCase):
+    """The inverse filter fails where 2 F0 nears F1: held /i/ at 200 Hz is masked
+    (unreliable, no c, the vowels unknown), held /a/ at 200 Hz is kept."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.p = Project()
+        cls.p.open_speaker(KANON, "kanon")
+        cls.out = {}
+        for v, text in (("i", "いいいいい"), ("a", "あああああ")):
+            t = cls.p.new_talk(text)
+            s = cls.p.talks[t].order[0]
+            cls.p.call("talk.set_input", {"talk": t, "sentence": s, "settings": {"mean": 200.0}})
+            src = {"kind": "model", "speaker": "kanon", "talk": t, "sentence": s}
+            cls.out[v] = est.run(cls.p, "register", src, {"talk": t, "sentence": s})
+
+    def share(self, v):
+        st = self.out[v]["view"]["state"]
+        voiced = [x for x in st if x != "unvoiced"]
+        return sum(x == "unreliable" for x in voiced) / len(voiced)
+
+    def test_i_masked(self):
+        self.assertGreater(self.share("i"), 0.8)
+        view = self.out["i"]["view"]
+        for c, st in zip(view["c"], view["state"]):
+            if st == "unreliable":
+                self.assertIsNone(c)  # not falsetto: no c at all
+        labels = [v["label"] for v in self.out["i"]["rows"][0]["estimate"]]
+        self.assertGreaterEqual(labels.count("unknown"), len(labels) // 2)
+
+    def test_a_kept(self):
+        self.assertLess(self.share("a"), 0.2)
+        labels = [v["label"] for v in self.out["a"]["rows"][0]["estimate"]]
+        self.assertNotIn("unknown", labels)
+
+
 class AudioFiles(unittest.TestCase):
     """An audio file counts as the user's recording: what it gives makes the talk recording-derived.
     The file here is a model voice written as a WAV (no real recording)."""
