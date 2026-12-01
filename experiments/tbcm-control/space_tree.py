@@ -2,6 +2,7 @@
 
     ./run.sh space_tree.py run [hours]   -> build/space_tree/pts-*.txt (all measured points, resumable)
     ./run.sh space_tree.py leaves        -> build/space_tree/leaves.csv (one row per leaf box) and a summary
+    ./run.sh space_tree.py --range narrow run [hours]   -> the same for a range (RANGES), in build/space_tree-<range>/
 
 Per vowel, the box is the 6 axes F0, pressure, LCA, IA, PCA, TA (F0 and pressure on a log scale; all
 axes mapped to 0..1). Each box is measured at its centre and at the centres of its 12 faces (shared
@@ -33,6 +34,17 @@ VOWELS = ["a", "i", "u"]
 AX = ["f0", "p", "lca", "ia", "pca", "ta"]
 LO = dict(f0=130.0, p=300.0, lca=.15, ia=.40, pca=0.0, ta=.20)
 HI = dict(f0=520.0, p=2000.0, lca=.85, ia=.95, pca=.15, ta=.80)
+# Narrower ranges (vowels, low and high ends). "narrow": around the voices in use (P3: 900 Pa, LCA .65,
+# IA .684, PCA 0, TA .40), from chest to falsetto and a light leak; /a/ only (the recordings measure c on /a/).
+# The deep breathy and off regions are left to the grid search (space.py).
+RANGES = dict(narrow=(["a"], dict(f0=130.0, p=500.0, lca=.40, ia=.55, pca=0.0, ta=.25),
+                      dict(f0=520.0, p=1500.0, lca=.85, ia=.85, pca=.05, ta=.60)))
+
+
+def use_range(name):
+    global OUT, VOWELS, LO, HI
+    VOWELS, LO, HI = RANGES[name]
+    OUT = S.HERE / f"build/space_tree-{name}"
 LOG = {"f0", "p"}
 # Splitting stops below these widths (0..1 units): F0 about 1/3 semitone, LCA/IA/TA about .02, PCA .005.
 MIN_W = dict(f0=1 / 64, p=1 / 32, lca=1 / 32, ia=1 / 32, pca=1 / 32, ta=1 / 32)
@@ -268,6 +280,11 @@ def summary(leaves):
 
 
 def main():
+    args = sys.argv[1:]
+    if args[:1] == ["--range"]:
+        use_range(args[1])
+        args = args[2:]
+    sys.argv[1:] = args
     cmd = sys.argv[1]
     store = Store()
     if cmd == "run":
