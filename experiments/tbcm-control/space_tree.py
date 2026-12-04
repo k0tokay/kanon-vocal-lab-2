@@ -39,11 +39,21 @@ HI = dict(f0=520.0, p=2000.0, lca=.85, ia=.95, pca=.15, ta=.80)
 # The deep breathy and off regions are left to the grid search (space.py).
 RANGES = dict(narrow=(["a"], dict(f0=130.0, p=500.0, lca=.40, ia=.55, pca=0.0, ta=.25),
                       dict(f0=520.0, p=1500.0, lca=.85, ia=.85, pca=.05, ta=.60)))
+# "reg": registers only, over the whole range of F0, LCA and TA, with pressure, IA and PCA fixed at P3's
+# (an axis with LO == HI is fixed: it is not cut, and its face points are the centre). Boxes are split
+# only where the label changes (LABELS_ONLY): differences of timbre inside a register are not resolved.
+RANGES["reg"] = (["a", "i", "u"], dict(f0=130.0, p=900.0, lca=.15, ia=.684, pca=0.0, ta=.20),
+                 dict(f0=520.0, p=900.0, lca=.85, ia=.684, pca=0.0, ta=.80))
+LABELS_ONLY = False
 
 
 def use_range(name):
-    global OUT, VOWELS, LO, HI
+    global OUT, VOWELS, LO, HI, LABELS_ONLY
     VOWELS, LO, HI = RANGES[name]
+    LABELS_ONLY = name == "reg"
+    if LABELS_ONLY:
+        global START
+        START = 8           # labels only: a box whose points agree is never cut, so start finer
     OUT = S.HERE / f"build/space_tree-{name}"
 LOG = {"f0", "p"}
 # Splitting stops below these widths (0..1 units): F0 about 1/3 semitone, LCA/IA/TA about .02, PCA .005.
@@ -167,7 +177,7 @@ def judge(store, v, lo, hi):
         if len(s) > 1:
             err[j] = E_CAP
             continue
-        if lab[0] == "off":
+        if lab[0] == "off" or LABELS_ONLY:
             continue
         err[j] = min(E_CAP, max(abs(f[n][0] - (f[n][i0] + f[n][i1]) / 2) / tol[n] for n in tol))
     w = hi - lo
@@ -183,8 +193,9 @@ def judge(store, v, lo, hi):
 
 
 def start_boxes():
-    n = START
-    grid = np.array(np.meshgrid(*[np.arange(n)] * len(AX), indexing="ij")).reshape(len(AX), -1).T
+    """The root cut into START parts along each free axis (a fixed axis, LO == HI, stays 0..1)."""
+    n = np.array([START if HI[a] > LO[a] else 1 for a in AX])
+    grid = np.array(np.meshgrid(*[np.arange(k) for k in n], indexing="ij")).reshape(len(AX), -1).T
     return [(v, g / n, (g + 1) / n) for v in VOWELS for g in grid]
 
 
