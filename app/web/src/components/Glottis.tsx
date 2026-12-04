@@ -11,9 +11,10 @@ import { useSize } from "./plots";
 import { ValueRow } from "./Params";
 import { Row, ShapeList, statusItems } from "./Shapes";
 
-/** The four models VTL has, in its order. A speaker file may lack some. */
+/** The models VTL has, in its order (the high-level one is of this branch). A speaker file may lack some. */
 export const GLOTTIS_MODELS = [
   "Geometric glottis 2025", "Geometric glottis 2019", "Triangular glottis", "Triangular body-cover glottis",
+  "High-level body-cover glottis",
 ];
 
 const unitTitle = (name: string, unit: string) => (unit ? `${name} [${unit}]` : name);

@@ -51,6 +51,7 @@ GLOTTIS_MODELS = (
     "Geometric glottis 2019",
     "Triangular glottis",
     "Triangular body-cover glottis",
+    "High-level body-cover glottis",     # tbcm-control: the body-cover glottis with the register and pressure laws
 )
 
 
