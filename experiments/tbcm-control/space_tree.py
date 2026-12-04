@@ -44,13 +44,24 @@ RANGES = dict(narrow=(["a"], dict(f0=130.0, p=500.0, lca=.40, ia=.55, pca=0.0, t
 # only where the label changes (LABELS_ONLY): differences of timbre inside a register are not resolved.
 RANGES["reg"] = (["a", "i", "u"], dict(f0=130.0, p=900.0, lca=.15, ia=.684, pca=0.0, ta=.20),
                  dict(f0=520.0, p=900.0, lca=.85, ia=.684, pca=0.0, ta=.80))
-LABELS_ONLY = False
+# "regp": as "reg", but the pressure follows F0, p = P_F0[0] x (F0 / P_F0[1]) ** P_F0[2] (900 Pa at 250 Hz,
+# exponent 1.3): about 1.3 x the pressure below which the voice stops (off), estimated from all the points
+# measured so far (LCA .5+, IA .55+, PCA .05-, TA .25-.65). Boxes are split where the label changes or
+# where c is not linear (TOL c): the register and the mix between registers are resolved, the level and
+# HNR inside a register are not.
+RANGES["regp"] = RANGES["reg"]
+REG_RANGES = {"reg": dict(c_too=False), "regp": dict(c_too=True, p_f0=(900.0, 250.0, 1.3))}
+LABELS_ONLY = False      # split only on labels (and on c with C_TOO)
+C_TOO = False
+P_F0 = None
 
 
 def use_range(name):
-    global OUT, VOWELS, LO, HI, LABELS_ONLY
+    global OUT, VOWELS, LO, HI, LABELS_ONLY, C_TOO, P_F0
     VOWELS, LO, HI = RANGES[name]
-    LABELS_ONLY = name == "reg"
+    LABELS_ONLY = name in REG_RANGES
+    C_TOO = LABELS_ONLY and REG_RANGES[name]["c_too"]
+    P_F0 = REG_RANGES.get(name, {}).get("p_f0")
     if LABELS_ONLY:
         global START
         START = 8           # labels only: a box whose points agree is never cut, so start finer
@@ -74,6 +85,8 @@ def real(u):
             out.append(round(v, 1) if a == "f0" else round(v))
         else:
             out.append(round(LO[a] + (HI[a] - LO[a]) * x, 4))
+    if P_F0 is not None:
+        out[1] = round(P_F0[0] * (out[0] / P_F0[1]) ** P_F0[2])
     return tuple(out)
 
 
@@ -170,6 +183,8 @@ def judge(store, v, lo, hi):
     # are rough at any scale (LCA +.001 moves HNR by 2 dB), so there only the level and a coarse HNR count.
     rough = not ({"chest", "falsetto"} & set(lab))
     tol = TOL_ROUGH if rough else TOL
+    if LABELS_ONLY:
+        tol = {} if rough or not C_TOO else dict(c=TOL["c"])
     err = np.zeros(len(AX))
     for j in range(len(AX)):
         i0, i1 = 1 + 2 * j, 2 + 2 * j
@@ -177,7 +192,7 @@ def judge(store, v, lo, hi):
         if len(s) > 1:
             err[j] = E_CAP
             continue
-        if lab[0] == "off" or LABELS_ONLY:
+        if lab[0] == "off" or not tol:
             continue
         err[j] = min(E_CAP, max(abs(f[n][0] - (f[n][i0] + f[n][i1]) / 2) / tol[n] for n in tol))
     w = hi - lo
@@ -253,6 +268,7 @@ def grow(store, hours=None, measure=True, log=True):
 def write_leaves(store, leaves):
     cols = ["vowel", "kind"] + [f"{a}_lo" for a in AX] + [f"{a}_hi" for a in AX] + AX + \
            ["label", "labels", "c", "level", "hnr", "err", "h1h2", "dcmin", "ac"] + \
+           [f"share_{k}" for k in S.LABELS] + \
            [f"dc_d{a}" for a in AX] + [f"dlevel_d{a}" for a in AX] + [f"dhnr_d{a}" for a in AX]
     rows = []
     for v, lo, hi, kind in leaves:
@@ -262,6 +278,8 @@ def write_leaves(store, leaves):
         row = [v, kind] + list(r0) + list(r1) + [d[a][0] for a in AX] + \
               [lab[0], "|".join(sorted(set(lab))), ch[0], d["level"][0], d["hnr"][0], d["err"][0], d["h1h2"][0],
                d["dcmin"][0], d["ac"][0]]
+        _, first = np.unique([pkey(v, q) for q in pts], return_index=True)   # distinct points
+        row += [float(np.mean(lab[first] == k)) for k in S.LABELS]
         hnr = np.minimum(d["hnr"], HNR_CAP)
         for f in (ch, d["level"], hnr):    # gradients per 0..1 unit of each axis (central differences)
             row += [(f[2 + 2 * j] - f[1 + 2 * j]) / (hi[j] - lo[j]) for j in range(len(AX))]
