@@ -72,6 +72,8 @@ public:
     CT_FEEDBACK_GAIN,
     CT_FEEDBACK_TIME_CONSTANT,
     CT_FEEDBACK_LIMIT,
+    REGISTER_PCA_RISE,                     // appended: older speakers keep the defaults (0)
+    REGISTER_PRESSURE_RISE,
     NUM_HIGH_LEVEL_STATIC_PARAMS
   };
 
@@ -104,12 +106,12 @@ private:
   bool initialized;
   bool upperRegister;
   double inputF0_Hz, inputPressure_dPa, inputTa;     // control params as given
-  double inputLca, inputIa;
+  double inputLca, inputIa, inputPca;
   double writtenPressure_dPa, writtenTa;              // ... and as changed here
-  double writtenLca, writtenIa;
+  double writtenLca, writtenIa, writtenPca;
   double smoothLogF0;     // low-passed ln(F0) for the pressure
   double taRise;          // low-passed rise of the TA activation
-  double lcaRise, iaRise; // ... of the LCA and IA activations
+  double lcaRise, iaRise, pcaRise, pressureRise; // ... of the LCA and IA activations
   double ctCorrection;    // integral correction of the CT activation
   double lastWeight;
 };

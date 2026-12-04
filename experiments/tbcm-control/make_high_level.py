@@ -50,6 +50,8 @@ PARAMS = {
     49: ("CT feedback gain", "ct_feedback_gain", "", 0.0, 4.0, 0.0),
     50: ("CT feedback time constant", "ct_feedback_time_constant", "s", 0.005, 2.0, 0.15),
     51: ("CT feedback limit", "ct_feedback_limit", "", 0.0, 1.0, 0.3),
+    52: ("Register PCA rise", "register_pca_rise", "", -1.0, 1.0, 0.0),
+    53: ("Register pressure rise", "register_pressure_rise", "", -0.9, 2.0, 0.0),
 }
 KEY = {v[1]: k for k, v in PARAMS.items()}
 BASE = {"f0_control": 12}          # static parameters of the body-cover glottis that a candidate may set
