@@ -30,6 +30,7 @@
 #include "GeometricGlottis2025.h"
 #include "TriangularGlottis.h"
 #include "BodyCoverGlottis.h"
+#include "HighLevelBodyCoverGlottis.h"
 
 #include "VocalTract.h"
 #include "TdsModel.h"
@@ -47,6 +48,7 @@ enum GlottisModel
   GEOMETRIC_GLOTTIS_2019,
   TRIANGULAR_GLOTTIS,
   BODY_COVER_GLOTTIS,
+  HIGH_LEVEL_BODY_COVER_GLOTTIS,
   NUM_GLOTTIS_MODELS
 };
 
@@ -211,6 +213,7 @@ int vtlInitialize(const char *speakerFileName)
   glottises[GEOMETRIC_GLOTTIS_2019] = new GeometricGlottis2019();
   glottises[TRIANGULAR_GLOTTIS] = new TriangularGlottis();
   glottises[BODY_COVER_GLOTTIS] = new BodyCoverGlottis();
+  glottises[HIGH_LEVEL_BODY_COVER_GLOTTIS] = new HighLevelBodyCoverGlottis();
   
   selectedGlottis = GEOMETRIC_GLOTTIS_2025;
 
@@ -838,6 +841,10 @@ C_EXPORT int vtlResetTubeSynthesis(
   else if (strcmp(glottisName, "Triangular body-cover glottis") == 0)
   {
     tubeGlottis = new BodyCoverGlottis();
+  }
+  else if (strcmp(glottisName, "High-level body-cover glottis") == 0)
+  {
+    tubeGlottis = new HighLevelBodyCoverGlottis();
   }
 
   if (tubeGlottis == NULL)

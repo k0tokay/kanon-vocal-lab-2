@@ -76,6 +76,7 @@ public:
     ASPIRATION_CUTOFF,
     BACKGROUND_NOISE_LEVEL,
     BACKGROUND_NOISE_CUTOFF,
+    F0_CORRECTION,
     NUM_STATIC_PARAMS
   };
 
@@ -111,6 +112,10 @@ public:
   double getBackgroundNoiseLevel_dB();
   double getBackgroundNoiseCutoff_Hz();
   bool hasRapidClosure() { return true; }
+
+protected:
+  double getTime() const { return time_s; }
+  double getMeasuredF0() const { return measuredF0; }
 
 private:
   /// Mechanical parameters of the three masses for the current posture (SI).
