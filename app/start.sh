@@ -23,6 +23,16 @@ export APP_SERVER_PORT=${APP_SERVER_PORT:-8765}
 export APP_WEB_PORT=${APP_WEB_PORT:-5173}
 
 ARGS=("$@")
+# Speaker paths are relative to where this script was started (the server runs in app/).
+for i in "${!ARGS[@]}"; do
+  a=${ARGS[$i]}
+  if [[ $i -gt 0 && ${ARGS[$((i-1))]} == --speaker ]]; then
+    name=${a%%=*}; path=${a#*=}
+    [[ $a == *=* ]] || { name=""; path=$a; }
+    [[ $path == /* ]] || path=$PWD/$path
+    ARGS[$i]=${name:+$name=}$path
+  fi
+done
 if [ ${#ARGS[@]} -eq 0 ]; then
   ARGS=(--speaker "noygmae-a-v1-0-0=$R/speakers/noygmae-a/noygmae-a-v1-0-0.speaker"
         --speaker "fulkhisa-kanon-v1-4-1=$R/speakers/fulkhisa-kanon/fulkhisa-kanon-v1-4-1.speaker"
